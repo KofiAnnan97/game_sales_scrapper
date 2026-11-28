@@ -28,7 +28,7 @@ jobs:
             ./target
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
       - name: Build
-        run: cargo build --profile ci --verbose --locked
+        run: cargo build --profile ci --verbose --offline
   windows:
     runs-on: windows-latest
     steps:
@@ -42,4 +42,4 @@ jobs:
             ./target
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
       - name: Build
-        run: cargo build --profile ci --verbose --locked
+        run: cargo build --profile ci --verbose --offline
