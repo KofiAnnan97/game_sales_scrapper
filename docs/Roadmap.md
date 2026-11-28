@@ -1,6 +1,6 @@
 # Roadmap
 
-### Release 0.3.2 Alpha (Code Hardening)
+### Release 0.3.2 Beta (Code Hardening)
 - Features/Updates
   - General
     - Security
