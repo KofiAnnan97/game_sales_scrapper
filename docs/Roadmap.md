@@ -1,74 +1,129 @@
 # Roadmap
 
-### Release 0.3.0
+### Release 0.3.2 Beta (Code Hardening)
 - Features/Updates
-  - Implement script as a desktop app
-    - [X] Main Features
-      - [X] Configure settings and properties
-      - [X] Add games 
-      - [X] Bulk insert games
-      - [X] Update price of threshold
-      - [X] Update alias of threshold
-      - [X] Remove game threshold
-      - [X] List selected stores
-      - [X] List thresholds
-      - [X] Update cache
-      - [X] Check prices
-      - [X] Send email  
-    - [X] Usability Features
-      - [X] Check prices button generates a table similar to email within the application (without html)
-      - [X] Updating the price of one threshold which shares a alias with another should update the price of that other threshold
-      - [X] Give a warning when no stores are selected
-      - [X] Selected stores do not impact what stores are queried in app (settings are properly updated)
-      - [X] When alias reuse is not enable check that alias before insert and add a warning when present.
-      - [X] Added loading animation before search results complete
-  - CLI
-    - [X] Update alias from command line
-    - [X] Add fuzzy search to update and remove command for potential suggestions if the title or alias is not found
-    - [X] Add fuzzy search for Steam game
+  - General
+    - Security
+      - Fix HTML injection for generated email content
+        - [X] Reject `javascript:` and `<script>`
+        - [X] Make sure storefront data is escaped
+      - [X] Use interactive hidden prompts for secrets
+      - [X] Fixed caching request showing steam api key in plaintext
+    - Performance
+      - [X] Implement concurrency for price checking (limtt to 8)
+      - [X] Centralize and reuse http client
+        - [X] remove unnecessary instantiations are deleted
+        - [X] Configure connection pooling and user agents 
+      - Optimize fuzzy search algorithms
+        - [X] Use rolling row implementation for 2D comparison matrix
+        - [X] Add performance benchmarks (time only)
+        - [X] Separate concurrency between exact and fuzzy game search 
+      - Caching improvements
+        - [X] Search cache using concurrency
+        - [X] Corrupted cached data is detected and handled without crashing
+        - [X] Avoid serializing the entire cache when practical
+    - Reliability
+      - [X] Proper error handling for unwrap(), expect(), and panic!()
+        - [X] Have recoverable failures with typed errors
+          - [X] Secrets and environment variables
+          - [X] Files
+          - [X] Settings and thresholds
+          - [X] Properties
+          - [X] Command Line
+          - [X] Application
+        - [X] Individual storefront failures are isolated
+          - [X] Command Line
+          - [X] Application
+  - Command Line
+    - Performance
+      - [X] Implement search via multiple game ids for Steam games
+    - Security
+      - [X] Gated --reveal-screts flag so execution is intentional
+    - Reliability
+      - [X] Return meaningful exits codes for unrecoverable errors
+  - Application
+    - [X] Add Base closeable window when any other window is in view
+      - [X] make the base closeable window disappear when it is the only one
+    - Optimize log pagination
+      - [X] Refactor log filtering to iterate over references instead of cloning all entries.
+      - [X] Render only the requested page using skip() and take(LOGS_PER_PAGE).
+      - [X] Update clamp_page() to count matching entries without allocating a filtered vector.
+      - [X] Avoid repeated filtering where practical by caching filtered results or indices.
+      - [X] Invalidate pagination caches when logs, selected files, or filters change
+    - [X] Remove flicker when log display updates
+    - [X] Skip corrupted logs
+    - [X] Make log windows even of both sides if even (i.e if window = 20 then next 10 and previous 10 are cached)
+    - [X] Added logic to include fallback image if image cannot be found for sales preview
+    - [X] Added a base window tab and made all the other window tabs sequential by user input
 - Bugs/Fixes
-  - CLI
-    - [X] Fix shortTilte field in Microsoft Store GameInfo struct 
-    - [ ] ~~ Pull currency type for Microsoft store games ~~
-    - [X] Add timeouts for storefront calls
-    - [X] Rework cron jobs for new log structure
+  - General
+    - [X] Steam data does not seem to always send the correct steam app id when retrieving game data. More robust checking and error handling was added.
+    - [X] Sales preview doesn't exit when the user hits the close button
+    - [X] Fixed issue Windows not being able to run settings and thresholds unit tests (.env file needed to be generated)
 - Testing:
-  - [X] Update tests to use stubbing
-  - [X] Implement temp directories (for all file based tests)
-  - [X] Update commands tests to include cases for fuzzy matching game titles (update price, update alias, remove) 
-  - [X] Write tests for
-    - [X] properties (creation, updating and retrieval)
-    - [X] retrieving environment variables
-  - [X] Add some basic tests for application
-
+  - [X] Add caching to GitHub Actions
+  - [X] Add more app focused tests where possible
+  - [X] Restructure code to be more standardized for testing
+    - [X] Updated tests to support multiple threads
+ 
 ### Backlog
 - Features/Updates
   - General
+    - Add a cacheless alternative to Steam search (use concurrency to check mutliple chunks of requests at once)
+    - Implement remove alias functionality (use to exist in the update alias logic)
+    - Determine if defaulting the path should be in getters for project and test path if properties and dot env file have an invalid/empty path
     - Set up Humble Bundle Storefront & test
     - Retrieve pricing data from Steam bundles 
     - Retrieve pricing data from game editions on GOG
-    - Configure Steam API call to not send steam key as plain text
     - Add the option to send emails through AWS SES
-    - Deteremine if defaulting the path should be in getters for project and test path if properties and dot env file have an invalid/empty path
-    - Remove/reduce duplicate code between the app and cli
-  - Application
-    - Add custom theme setup for user customization
-    - Add interface from custom email cron jobs (Windows and Linux). Might need to rework the current setup.
-    - Log filtering by all, lowest severity, and exact match when displayed (move to separate window)
-      - include the ability to prune logs
-    - Update check price table to show game image from url and hyperlink store page to title
-    - Print out "Saved settings successfully"  or close Settings when Save Settings button is pressed
-    - Add auto advance to the next store as a toggable option when a radial button is selected
+    - Reduce duplicate code between the app and cli
+    - Add rate limiting to search provider
+    - Store decrypt key using OS specific credential solution
+    - Add cargo deny to audit workflow
+  - Application  
+    - For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
+    - Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
+    - Add user controls in settings to change the number of logs per page and the maximum number of pages cached, how may files are cached.
+      - Should include warning that increasing these values may increase memory usage and slow down the application.
+    - New Features (for release 0.4.0)
+      - Add automated pruning through a scheduler (Logging Settings)
+      - Add auto advance to the next store as a togglable option when a radial button is selected
+      - User customization
+        - Allow for custom color theme
+        - Add default options
+        - Update settings.json to include app.default_theme
+        - Create a new file called themes.json for user created themes
+      - Implement Alert Tab
+        - Move email settings in the Alert Settings sub menu
+        - Add interface from custom email cron jobs (Windows and Linux). Might need to rework the current setup.
+        - User modifiable schedule
+        - Update settings for alerts
+        - Check past runs (may need to added later on)
+        - In settings allow the user to send a test alert to confirm that the configuration
+      - Allow user option to run application in background when closing application instead of completely exiting
+      - Add functionality to get and set a debug level (value should be store in settings file)
+      - Add versioning for settings and threshold files. Add mapper to update to newer versions.
 - Bugs/Fixes
   - General
-    - Update dependencies and resolve any potential issues
-    - Handle games thresholds with corrupted or incorrect data (try run search on fake query with incorret store ids)
-  - Application
-    - Fix logic to support updating log file when application is prompted to close
+    - Performance
+      - Configure redirects when needed (may not be needed)
+      - Add response size limits to HTTP calls
+      - Add limits to fuzzy search inputs
+    - Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
+  - Application  
+    - Add functionality to get and set a debug level (value should be store in settings file)
+    - Add feedback Prune all logs button in Settings
+    - Add message dialog for failure for updating cache (Steam settings)
+    - Add message dialog for failed storefront calls
+    - Only update settings if needed (currently always update)
+  - Command Line
+    - When getting sales a failed batch loses the entire batch’s results (it should only fail what couldn't be retrieved 
+    unless the initial call fails)
 - Testing
-  - To do
-    - Mock api calls for user commands (check prices) -> may need to moved out to later
+  - In Scope
+    - Mock api calls for user commands (check prices) → may need to moved out to later
     - `add` and `bulk-insert` script cmds
     - Figure out if comprehensive testing is viable for application
+    - Update each test to do clean up before execution. If one test fails that temp environment might cause other tests to fail.
   - Out of Scope 
     - `update-cache` and `send-email` script cmds

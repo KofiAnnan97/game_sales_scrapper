@@ -1,210 +1,390 @@
-use std::io::{self, Write};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use constants::operations::settings::{GOG_STORE_ID, MICROSOFT_STORE_ID, STEAM_STORE_ID};
 use constants::stores::gog::VERSION as GOG_VERSION;
-use stores::pc::{steam, gog, microsoft_store};
-use alerting::email;
-use file_ops::{settings, thresholds};
-use structs::internal::data::{SaleInfo};
-use structs::response::gog::{GameInfo as GOGGameInfo};
-use structs::response::microsoft_store::ProductInfo;
+use errors::GenericError;
+use notifications::email;
+use operations::{inputs, settings, thresholds};
+use stores::pc::{gog, microsoft_store, steam};
+use stores::search::provider::SearchProvider;
+use tokio::task::JoinHandle;
+use types::internal::{
+    data::SaleInfo,
+    store::{BULK_SEARCH_LIMIT, GameStore, StorePriceResult},
+};
+use types::response::gog::GameInfo as GOGGameInfo;
+use types::response::microsoft_store::ProductInfo;
 
-pub fn storefront_check() -> Vec<String> {
-    let selected_stores = settings::get_selected_stores();
-    if selected_stores.len() == 0 {
-        panic!("Please configure which stores to query. Run \'game_sales_scrapper config --help\' for more info.");
+pub fn storefront_check() -> Result<Vec<GameStore>, GenericError> {
+    let selected_stores = settings::get_selected_stores()?;
+    if selected_stores.is_empty() {
+        return Err(GenericError::Message(
+            "Please configure which stores to query. Run \'game_sales_scrapper config --help\' for more info.".into()
+        ));
     }
-    selected_stores
+    Ok(selected_stores)
 }
 
-pub fn get_simple_prices_str(store_name: &str, sales: Vec<SaleInfo>) -> String{
+pub fn print_test_flag() {
+    if let Ok(testing_enabled) = properties::is_testing_enabled()
+        && testing_enabled
+    {
+        print_title("* TEST MODE IS ENABLED *");
+    }
+}
+
+pub fn print_title(title: &str) {
+    println!(
+        "+{}+\n| {} |\n+{}+",
+        "-".repeat(title.len() + 2),
+        title,
+        "-".repeat(title.len() + 2)
+    );
+}
+
+pub fn get_simple_prices_str(store_name: GameStore, sales: Vec<SaleInfo>) -> String {
     let mut prices_str = String::new();
-    for game in sales.iter(){
-        prices_str.push_str(&format!("\n\t- {} : {} -> {} ({}% off)",
-                                     game.title, game.original_price, game.current_price,
-                                     game.discount_percentage));
+    for game in sales.iter() {
+        prices_str.push_str(&format!(
+            "\n\t- {} : {} -> {} ({}% off)",
+            game.title, game.original_price, game.current_price, game.discount_percentage
+        ));
     }
     if !prices_str.is_empty() {
-        let header_str = format!("\n{} game(s) that met your desired price:", store_name);
+        let header_str = format!(
+            "\n{} game(s) that met your desired price:",
+            store_name.get_name()
+        );
         prices_str = header_str + &prices_str;
     }
     prices_str
 }
 
-pub async fn check_prices(use_html: bool) -> String {
-    let thresholds = thresholds::load_thresholds().unwrap_or_else(|_e|Vec::new());
+fn format_email_output(sales: Vec<SaleInfo>, store_type: GameStore, use_html: bool) -> String {
+    if !sales.is_empty() {
+        if use_html {
+            email::create_store_cards(store_type, sales)
+        } else {
+            get_simple_prices_str(store_type, sales)
+        }
+    } else {
+        String::new()
+    }
+}
+
+pub async fn check_prices(
+    use_html: bool,
+    provider: &Arc<SearchProvider>,
+) -> Result<String, GenericError> {
+    let thresholds = thresholds::load_thresholds()?;
+
+    let mut tasks: Vec<(GameStore, JoinHandle<StorePriceResult>)> = Vec::new();
+
+    let mut steam_app_ids: Vec<u32> = Vec::new();
+    let mut desired_prices: HashMap<String, f64> = HashMap::new();
+    let mut steam_iter = thresholds.iter().peekable();
+
+    while let Some(elem) = steam_iter.next() {
+        if elem.steam_id != 0 {
+            steam_app_ids.push(elem.steam_id);
+            desired_prices
+                .entry(elem.steam_id.to_string())
+                .or_insert(elem.desired_price);
+        }
+        if steam_app_ids.len() >= BULK_SEARCH_LIMIT || steam_iter.peek().is_none() {
+            let ids = steam_app_ids.clone();
+            let prices = desired_prices.clone();
+            let steam_provider = Arc::clone(provider);
+
+            let task = tokio::spawn(async move {
+                let result = steam_provider
+                    .result_search(|| async {
+                        steam::get_bulk_filtered_price_details(
+                            &ids,
+                            &prices,
+                            &steam_provider.client,
+                        )
+                        .await
+                    })
+                    .await;
+                match result {
+                    Ok(sales) => StorePriceResult::Success(sales),
+                    Err(e) => StorePriceResult::Error(e.to_string()),
+                }
+            });
+            tasks.push((GameStore::STEAM, task));
+
+            steam_app_ids.clear();
+            desired_prices.clear();
+        }
+    }
+
+    for elem in thresholds.iter() {
+        if elem.gog_id != 0 && GOG_VERSION == 2 {
+            let title = elem.title.clone();
+            let desired_price = elem.desired_price;
+            let gog_provider = Arc::clone(provider);
+
+            let task = tokio::spawn(async move {
+                let result = gog_provider
+                    .result_search(|| async {
+                        gog::get_price_details_v2(&title, &gog_provider.client).await
+                    })
+                    .await;
+
+                match result {
+                    Ok(info) if desired_price >= info.current_price => {
+                        StorePriceResult::Success(vec![info])
+                    }
+                    Err(e) => StorePriceResult::Error(e.to_string()),
+                    _ => StorePriceResult::Success(vec![]),
+                }
+            });
+            tasks.push((GameStore::GOOD_OLD_GAMES, task));
+        }
+
+        if !elem.microsoft_store_id.is_empty() {
+            let store_id = elem.microsoft_store_id.clone();
+            let desired_price = elem.desired_price;
+            let ms_provider = Arc::clone(provider);
+
+            let task = tokio::spawn(async move {
+                let result = ms_provider
+                    .result_search(|| async {
+                        microsoft_store::get_price_details(&store_id, &ms_provider.client).await
+                    })
+                    .await;
+
+                match result {
+                    Ok(info) if desired_price >= info.current_price => {
+                        StorePriceResult::Success(vec![info])
+                    }
+                    Err(e) => StorePriceResult::Error(e.to_string()),
+                    _ => StorePriceResult::Success(vec![]),
+                }
+            });
+            tasks.push((GameStore::MICROSOFT_STORE_PC, task));
+        }
+    }
+
     let mut steam_sales: Vec<SaleInfo> = Vec::new();
     let mut gog_sales: Vec<SaleInfo> = Vec::new();
     let mut microsoft_store_sales: Vec<SaleInfo> = Vec::new();
-    let http_client = reqwest::Client::new();
+
+    let results = futures::future::join_all(
+        tasks
+            .into_iter()
+            .map(|(store, task)| async move { (store, task.await) }),
+    )
+    .await;
+    let mut store_errs: Vec<String> = Vec::new();
+    let mut join_errs: Vec<String> = Vec::new();
+    for (game_store, price_result) in results.into_iter() {
+        match price_result {
+            Ok(StorePriceResult::Success(mut sales)) => match game_store {
+                GameStore::STEAM => steam_sales.append(&mut sales),
+                GameStore::GOOD_OLD_GAMES => gog_sales.append(&mut sales),
+                GameStore::MICROSOFT_STORE_PC => microsoft_store_sales.append(&mut sales),
+            },
+            Ok(StorePriceResult::Error(e)) => {
+                store_errs.push(format!(
+                    "{} game search failed: {}",
+                    game_store.get_name(),
+                    e
+                ));
+            }
+            Err(e) => join_errs.push(format!(
+                "{} had an issue with a task: {}",
+                game_store.get_name(),
+                e
+            )),
+        }
+    }
+
+    // Format output
     let mut output = String::new();
-    for elem in thresholds.iter(){
-        if elem.steam_id != 0 {
-            match steam::get_price_details(elem.steam_id, &http_client).await {
-                Ok(info) => {
-                    let current_price = info.current_price.parse::<f64>().unwrap();
-                    if elem.desired_price >= current_price {
-                        steam_sales.push(info);
-                    }
-                },
-                Err(e) => println!("{}", e)
-            }
+    output.push_str(&format_email_output(
+        steam_sales,
+        GameStore::STEAM,
+        use_html,
+    ));
+    output.push_str(&format_email_output(
+        gog_sales,
+        GameStore::GOOD_OLD_GAMES,
+        use_html,
+    ));
+    output.push_str(&format_email_output(
+        microsoft_store_sales,
+        GameStore::MICROSOFT_STORE_PC,
+        use_html,
+    ));
+
+    let mut failure_summary = String::new();
+    if !store_errs.is_empty() {
+        let err_str = store_errs.into_iter().collect::<Vec<String>>().join("\n");
+        failure_summary.push_str("\nThese game searches failed due to:\n");
+        failure_summary.push_str(&err_str);
+    }
+    if !join_errs.is_empty() {
+        let err_str = join_errs.into_iter().collect::<Vec<String>>().join("\n");
+        failure_summary.push_str("\nThese tasks failed due to:\n");
+        failure_summary.push_str(&err_str);
+    }
+
+    // Print Errors
+    if !failure_summary.is_empty() {
+        if output.is_empty() {
+            return Err(GenericError::Message(format!(
+                "No sales could be returned;  lookup failures occurred, so results may be incomplete\n{}",
+                failure_summary
+            )));
         }
-        if elem.gog_id != 0 {
-            if GOG_VERSION == 1{
-                match gog::get_price_details(&elem.title).await {
-                    Some(po) => {
-                        let current_price = po.final_amount.parse::<f64>().unwrap();
-                        if elem.desired_price >= current_price {
-                            let price_str = format!("\n\t- {} : {} -> {} {} ({}% off)",
-                                                    elem.title, po.base_amount, po.final_amount,
-                                                    po.currency, po.discount_percentage);
-                            output.push_str(&price_str);
-                        }
-                    },
-                    None => ()
-                }
-            }
-            else if GOG_VERSION == 2{
-                match gog::get_price_details_v2(&elem.title, &http_client).await {
-                    Some(info) => {
-                        let current_price = info.current_price.parse::<f64>().unwrap();
-                        if elem.desired_price >= current_price {
-                            gog_sales.push(info);
-                        }
-                    },
-                    None => ()
-                }
-            }
-        }
-        if !elem.microsoft_store_id.is_empty() {
-            match microsoft_store::get_price_details(&elem.microsoft_store_id, &http_client).await {
-                Some(info) => {
-                    let current_price = info.current_price.parse::<f64>().unwrap();
-                    if elem.desired_price >= current_price {
-                        microsoft_store_sales.push(info);
-                    }
-                },
-                None => ()
-            }
-        }
+        eprintln!(
+            "Some lookup failures occurred; displayed sales may be incomplete:\n{}",
+            failure_summary
+        );
     }
-    if !steam_sales.is_empty(){
-        let store_name = settings::get_proper_store_name(STEAM_STORE_ID).unwrap();
-        if use_html { output.push_str(&email::create_storefront_table_html(&store_name, steam_sales)); }
-        else { output.push_str(&get_simple_prices_str(&store_name, steam_sales)); }
-    }
-    if !gog_sales.is_empty(){
-        let store_name = settings::get_proper_store_name(GOG_STORE_ID).unwrap();
-        if use_html { output.push_str(&email::create_storefront_table_html(&store_name, gog_sales)); }
-        else { output.push_str(&get_simple_prices_str(&store_name, gog_sales)); }
-    }
-    if !microsoft_store_sales.is_empty(){
-        let store_name = settings::get_proper_store_name(MICROSOFT_STORE_ID).unwrap();
-        if use_html { output.push_str(&email::create_storefront_table_html(&store_name, microsoft_store_sales)); }
-        else{ output.push_str(&get_simple_prices_str(&store_name, microsoft_store_sales)); }
-    }
-    output
+
+    Ok(output)
 }
 
-pub async fn steam_insert_sequence(alias: &str, title: &str, price: f64, client: &reqwest::Client) {
-    match steam::check_game(title).await {
-        Some(data) => thresholds::add_steam_game(alias.to_string(), data, price, &client).await,
-        None => {
-            match steam::search_game(title).await {
-                Some(t) => {
-                    match steam::check_game(&t).await {
-                        Some(data) => thresholds::add_steam_game(alias.to_string(), data, price, &client).await,
-                        None => eprintln!("Something went wrong")
-                    }
+pub async fn steam_insert_sequence(
+    alias: &str,
+    title: &str,
+    price: f64,
+    provider: &SearchProvider,
+) -> Result<String, GenericError> {
+    match steam::check_game(title, &provider.client).await {
+        Ok(data) => {
+            Ok(
+                thresholds::add_steam_game(alias.to_string(), data, price, &provider.client)
+                    .await?,
+            )
+        }
+        Err(e) => {
+            if let Ok(t) = steam::search_game(title, &provider.client).await {
+                match steam::check_game(&t, &provider.client).await {
+                    Ok(data) => Ok(thresholds::add_steam_game(
+                        alias.to_string(),
+                        data,
+                        price,
+                        &provider.client,
+                    )
+                    .await?),
+                    Err(e) => Err(e.into()),
                 }
-                None => ()
+            } else {
+                Err(GenericError::Message(format!(
+                    "Could not find steam game. {}",
+                    e
+                )))
             }
         }
     }
 }
 
-pub async fn gog_insert_sequence(alias: &str, title: &str, price: f64, client: &reqwest::Client){
-    let mut search_list : Vec<GOGGameInfo> = Vec::new();
-    match gog::search_game_by_title_v2(title, &client).await {
-        Ok(data) => search_list = data,
-        Err(e) => println!("Search GOG Game Error: {}", e)
-    }
+pub async fn gog_insert_sequence(
+    alias: &str,
+    title: &str,
+    price: f64,
+    provider: &SearchProvider,
+) -> Result<String, GenericError> {
+    let search_list: Vec<GOGGameInfo> =
+        gog::search_game_by_title_v2(title, &provider.client).await?;
     if !search_list.is_empty() {
         println!("GOG search results:");
-        for (i, game) in search_list.iter().enumerate(){
-            let price = match &game.price{
+        for (i, game) in search_list.iter().enumerate() {
+            let price = match &game.price {
                 Some(po) => po.base_money.amount.clone(),
                 None => String::from("0"),
             };
             println!("  [{}] {} - ${}", i, game.title, price);
         }
         println!("  [q] SKIP");
-        let mut input = String::new();
-        print!("Type integer corresponding to game title or type \'q\' to skip: ");
-        let _ = io::stdout().flush();
-        io::stdin()
-            .read_line(&mut input)
-            .expect("Failed to read user input");
+        let input = inputs::get_string_input(
+            "Type integer corresponding to game title or type \'q\' to skip",
+        )?;
         if input.trim() == "q" {
-            eprintln!("Request terminated.");
-        }
-        else {
+            Err(GenericError::Message("Request terminated.".into()))
+        } else {
             match input.trim().parse::<usize>() {
                 Ok(idx) => {
-                    if idx < search_list.len(){
+                    if idx < search_list.len() {
                         //title = &search_list[idx].title;
                         let game = &search_list[idx];
-                        thresholds::add_gog_game(alias.to_string(), game, price);
+                        Ok(thresholds::add_gog_game(alias.to_string(), game, price)?)
+                    } else {
+                        Err(GenericError::Message(format!(
+                            "Integer \"{}\" is invalid. Request terminated.",
+                            idx
+                        )))
                     }
-                    else if idx >= search_list.len(){
-                        eprintln!("Integer \"{}\" is invalid. Request terminated.", idx);
-                    }
-                },
-                Err(e) => println!("Invalid input: {}\nError: {}", input, e)
+                }
+                Err(e) => Err(GenericError::Message(format!(
+                    "Invalid input: {}\nError: {}",
+                    input, e
+                ))),
             }
         }
-    }
-    else{
-        println!("Could not find a game title matching \"{}\" on GOG.", title);
+    } else {
+        Err(GenericError::Message(format!(
+            "Could not find a game title matching \"{}\" on GOG.",
+            title
+        )))
     }
 }
 
-pub async fn microsoft_store_insert_sequence(alias: &str, title: &str, price: f64, client: &reqwest::Client){
-    let mut search_list : Vec<ProductInfo> = Vec::new();
-    match microsoft_store::search_game_by_title(title, &client).await {
-        Ok(data) => search_list = data,
-        Err(e) => println!("Search Microsoft Store Error: {}", e)
-    }
+pub async fn microsoft_store_insert_sequence(
+    alias: &str,
+    title: &str,
+    price: f64,
+    provider: &SearchProvider,
+) -> Result<String, GenericError> {
+    let search_list: Vec<ProductInfo> =
+        microsoft_store::search_game_by_title(title, &provider.client).await?;
     if !search_list.is_empty() {
         println!("Microsoft Store search results:");
-        for(i, game) in search_list.iter().enumerate(){
-            println!("  [{}] {} - ${}", i, game.title, game.price_info.msrp.unwrap_or_default());
+        for (i, game) in search_list.iter().enumerate() {
+            println!(
+                "  [{}] {} - ${}",
+                i,
+                game.title,
+                game.price_info.msrp.unwrap_or_default()
+            );
         }
         println!("  [q] SKIP");
-        let mut input = String::new();
-        print!("Type integer corresponding to game title or type \"q\" to quit: ");
-        let _ = io::stdout().flush();
-        io::stdin()
-            .read_line(&mut input)
-            .expect("Failed to read user input");
-        if input.trim() == "q" { eprintln!("Request terminated."); }
-        else {
+        let input = inputs::get_string_input(
+            "Type integer corresponding to game title or type \'q\' to skip:",
+        )?;
+        if input.trim() == "q" {
+            Err(GenericError::Message("Request terminated.".into()))
+        } else {
             match input.trim().parse::<usize>() {
                 Ok(idx) => {
-                    if idx < search_list.len(){
+                    if idx < search_list.len() {
                         let game = &search_list[idx];
-                        thresholds::add_microsoft_store_game(alias.to_string(), game, price);
+                        Ok(thresholds::add_microsoft_store_game(
+                            alias.to_string(),
+                            game,
+                            price,
+                        )?)
+                    } else {
+                        Err(GenericError::Message(format!(
+                            "Integer \"{}\" is invalid. Request terminated.",
+                            idx
+                        )))
                     }
-                    else if idx >= search_list.len(){
-                        eprintln!("Integer \"{}\" is invalid. Request terminated.", idx);
-                    }
-                },
-                Err(e) => println!("Invalid input: {}\nError: {}", input, e)
+                }
+                Err(e) => Err(GenericError::Message(format!(
+                    "Invalid input: {}\nError: {}",
+                    input, e
+                ))),
             }
         }
-    }
-    else {
-        println!("Could not find a game title matching \"{}\" on the Microsoft Store.", title);
+    } else {
+        Err(GenericError::Message(format!(
+            "Could not find a game title matching \"{}\" on the Microsoft Store.",
+            title
+        )))
     }
 }

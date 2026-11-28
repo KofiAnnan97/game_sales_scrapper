@@ -6,19 +6,18 @@ edition.workspace = true
 
 [dependencies]
 # Internal crates
-alerting = { path = "../gss-core/alerting" }
-file_ops = { path = "../gss-core/file_ops" }
-file_types = { path = "../gss-core/file_types" }
+operations = { path = "../gss-core/operations" }
+files = { path = "../gss-core/files" }
 stores = { path = "../gss-core/stores" }
-structs = { path = "../gss-core/structs" }
+types = { path = "../gss-core/types" }
+errors = { path = "../gss-core/errors" }
 properties = { path = "../gss-core/properties" }
 constants = { path = "../gss-core/constants" }
+gss-app = { path = "../gss-app" }
 
 # External crates
 reqwest = { workspace = true, features = ["json", "blocking"] }
 tokio = { workspace = true, features = ["full"] }
-clap = { workspace = true, features = ["derive", "cargo"] }
-dotenv.workspace = true
 dotenvy.workspace = true
 serde_json.workspace = true
 regex.workspace = true

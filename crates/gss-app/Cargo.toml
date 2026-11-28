@@ -4,21 +4,29 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 
+[lib]  
+doctest = false 
+test = false
+
 [dependencies]
 # Internal crates
-alerting = { path = "../gss-core/alerting" }
-file_ops = { path = "../gss-core/file_ops" }
-file_types = { path = "../gss-core/file_types" }
+notifications = { path = "../gss-core/notifications" }
+operations = { path = "../gss-core/operations" }
+files = { path = "../gss-core/files" }
 stores = { path = "../gss-core/stores" }
-structs = { path = "../gss-core/structs" }
+types = { path = "../gss-core/types" }
 properties = { path = "../gss-core/properties" }
 constants = { path = "../gss-core/constants" }
+errors = { path = "../gss-core/errors" }
 
 # External crates
 iced.workspace = true
 iced.features = ["canvas", "tokio", "debug"]
-iced_aw.workspace = true
+iced_aw = { workspace = true, features = [ "full" ] } 
 tokio = { workspace = true, features = ["full"] }
 reqwest = { workspace = true, features = ["json"] }
+serde_json.workspace = true
+serde.workspace = true
 chrono.workspace = true
 rfd.workspace = true
+futures.workspace = true

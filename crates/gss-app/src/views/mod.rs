@@ -1,4 +1,4 @@
-pub mod actions;
-pub mod search;
-pub mod thresholds;
+pub mod logs;
+pub mod preview;
 pub mod settings;
+pub mod sub_windows;

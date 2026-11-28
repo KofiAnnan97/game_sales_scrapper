@@ -1,8 +1,11 @@
-use iced::{Window};
+use iced::Window;
+use iced::widget::image::Handle;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
-use crate::Error;
+use crate::app::constants::{IMAGE_FROM_URL_TIMEOUT, NO_IMAGE};
+use crate::app::enums::Error;
 
 pub fn open_file(
     window: &dyn Window,
@@ -27,4 +30,24 @@ async fn load_file(path: impl Into<PathBuf>) -> Result<(PathBuf, Arc<String>), E
         .map_err(|error| Error::IoError(error.kind()))?;
 
     Ok((path, contents))
+}
+
+pub async fn load_image_from_url(url: &str) -> Result<Handle, reqwest::Error> {
+    let bytes = reqwest::get(url).await?.bytes().await?;
+    Ok(Handle::from_bytes(bytes.to_vec()))
+}
+
+pub async fn load_url_image_with_fallback(url: &str) -> Handle {
+    tokio::time::timeout(
+        Duration::from_secs(IMAGE_FROM_URL_TIMEOUT),
+        load_image_from_url(url),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .unwrap_or_else(fallback_image)
+}
+
+fn fallback_image() -> Handle {
+    Handle::from_bytes(NO_IMAGE.to_vec())
 }

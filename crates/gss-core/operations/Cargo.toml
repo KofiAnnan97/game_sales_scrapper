@@ -1,0 +1,22 @@
+[package]
+name = "operations"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+
+[lib]  
+doctest = false 
+test = false
+
+[dependencies]
+# Internal crates
+stores = { path = "../stores" }
+types = { path = "../types" }
+files = { path = "../files" }
+properties = { path = "../properties" }
+constants = { path = "../constants" }
+errors = { path = "../errors" }
+
+# External crates
+reqwest = { workspace = true, features = ["json", "blocking"] }
+serde_json.workspace = true

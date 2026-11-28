@@ -1,0 +1,17 @@
+[package]
+name = "files"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+
+[lib]  
+doctest = false 
+test = false
+
+[dependencies]
+# Internal crates
+types = { path = "../types" }
+errors = { path = "../errors" }
+
+# External crates
+csv.workspace = true
