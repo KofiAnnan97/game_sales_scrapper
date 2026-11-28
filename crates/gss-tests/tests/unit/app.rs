@@ -180,6 +180,55 @@ pub mod search {
 
         tmp_env.tear_down();
     }
+
+    #[test]
+    fn get_sales_failure_summary_reports_for_each_store() {
+        let failures = HashMap::from([(
+            GameStore::STEAM,
+            StoreFailures {
+                store_call: 2,
+                semaphore: 1,
+                task: 0,
+            },
+        )]);
+        let result = SalesFetchResult {
+            failures,
+            ..SalesFetchResult::default()
+        };
+
+        assert_eq!(
+            result.failure_summary().as_deref(),
+            Some(
+                "Steam: 3 game(s) failed (2 store calls, 1 search capacity); \
+                 Good Old Games (GOG): 0 game(s) failed (0 store calls, 0 search capacity); \
+                 Microsoft Store (PC): 0 game(s) failed (0 store calls, 0 search capacity)"
+            )
+        );
+    }
+
+    #[test]
+    fn get_sales_checks_if_all_lookups_failed() {
+        let failures = HashMap::from([(
+            GameStore::STEAM,
+            StoreFailures {
+                store_call: 2,
+                semaphore: 1,
+                task: 0,
+            },
+        )]);
+        let result = SalesFetchResult {
+            failures,
+            attempted_lookups: 3,
+            ..SalesFetchResult::default()
+        };
+        assert!(result.all_lookups_failed());
+
+        let partial_result = SalesFetchResult {
+            attempted_lookups: 4,
+            ..result
+        };
+        assert!(!partial_result.all_lookups_failed());
+    }
 }
 
 pub mod bulk_insert {

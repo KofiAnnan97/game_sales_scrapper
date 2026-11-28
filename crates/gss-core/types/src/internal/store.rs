@@ -1,7 +1,5 @@
-use std::{fmt::Display, write};
-
 use crate::internal::data::SaleInfo;
-
+use std::{fmt::Display, write};
 // Store IDs
 const STEAM_STORE_ID: &str = "steam";
 const GOG_STORE_ID: &str = "gog";

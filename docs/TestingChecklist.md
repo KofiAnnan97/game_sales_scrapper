@@ -212,6 +212,9 @@ cargo run -p gss-app
 
 ## Coverage notes
 
+- `cargo test -p gss-tests` run currently passes 72 tests and ignores 2:
+  `functional/commands.rs::add_cmd` and
+  `functional/commands.rs::bulk_insert_cmd`.
 - Existing app tests exercise `App` message/state transitions, not rendered UI
   interaction or full executable flows.
 - The CLI `check_prices` test uses live services. App search, cache, sales, and

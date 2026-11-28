@@ -23,7 +23,7 @@
         - [X] Corrupted cached data is detected and handled without crashing
         - [X] Avoid serializing the entire cache when practical
     - Reliability
-      - [ ] Proper error handling for unwrap(), expect(), and panic!()
+      - [X] Proper error handling for unwrap(), expect(), and panic!()
         - [X] Have recoverable failures with typed errors
           - [X] Secrets and environment variables
           - [X] Files
@@ -31,8 +31,8 @@
           - [X] Properties
           - [X] Command Line
           - [X] Application
-        - [ ] Individual storefront failures are isolated
-          - [ ] Command Line
+        - [X] Individual storefront failures are isolated
+          - [X] Command Line
           - [X] Application
   - Command Line
     - Performance
@@ -42,6 +42,8 @@
     - Reliability
       - [X] Return meaningful exits codes for unrecoverable errors
   - Application
+    - [X] Add Base closeable window when any other window is in view
+      - [X] make the base closeable window disappear when it is the only one
     - Optimize log pagination
       - [X] Refactor log filtering to iterate over references instead of cloning all entries.
       - [X] Render only the requested page using skip() and take(LOGS_PER_PAGE).
@@ -74,19 +76,16 @@
     - Retrieve pricing data from Steam bundles 
     - Retrieve pricing data from game editions on GOG
     - Add the option to send emails through AWS SES
-    - Remove/reduce duplicate code between the app and cli
+    - Reduce duplicate code between the app and cli
     - Add rate limiting to search provider
     - Store decrypt key using OS specific credential solution
     - Add cargo deny to audit workflow
   - Application  
-    - Add loading animation of image for preview game icons 
-      - Add a timeout which sets the image to a square missing image icon instead
-    - Add Base closeable window when any other window is in view
-      - make the base closeable window disappear when it is the only one
+    - For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
+    - Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
     - Add user controls in settings to change the number of logs per page and the maximum number of pages cached, how may files are cached.
       - Should include warning that increasing these values may increase memory usage and slow down the application.
-    - For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
-    - New Features
+    - New Features (for release 0.4.0)
       - Add automated pruning through a scheduler (Logging Settings)
       - Add auto advance to the next store as a togglable option when a radial button is selected
       - User customization
@@ -106,7 +105,6 @@
       - Add versioning for settings and threshold files. Add mapper to update to newer versions.
 - Bugs/Fixes
   - General
-    - Update dependencies and resolve any potential issues
     - Performance
       - Configure redirects when needed (may not be needed)
       - Add response size limits to HTTP calls
@@ -118,9 +116,12 @@
     - Add message dialog for failure for updating cache (Steam settings)
     - Add message dialog for failed storefront calls
     - Only update settings if needed (currently always update)
+  - Command Line
+    - When getting sales a failed batch loses the entire batch’s results (it should only fail what couldn't be retrieved 
+    unless the initial call fails)
 - Testing
   - In Scope
-    - Mock api calls for user commands (check prices) -> may need to moved out to later
+    - Mock api calls for user commands (check prices) → may need to moved out to later
     - `add` and `bulk-insert` script cmds
     - Figure out if comprehensive testing is viable for application
     - Update each test to do clean up before execution. If one test fails that temp environment might cause other tests to fail.

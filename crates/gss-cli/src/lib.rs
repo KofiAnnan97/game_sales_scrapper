@@ -6,7 +6,8 @@ use errors::GenericError;
 use notifications::email;
 use operations::{inputs, settings, thresholds};
 use stores::pc::{gog, microsoft_store, steam};
-use stores::search::provider::{SearchError, SearchProvider};
+use stores::search::provider::SearchProvider;
+use tokio::task::JoinHandle;
 use types::internal::{
     data::SaleInfo,
     store::{BULK_SEARCH_LIMIT, GameStore, StorePriceResult},
@@ -77,7 +78,7 @@ pub async fn check_prices(
 ) -> Result<String, GenericError> {
     let thresholds = thresholds::load_thresholds()?;
 
-    let mut tasks: Vec<tokio::task::JoinHandle<(GameStore, StorePriceResult)>> = Vec::new();
+    let mut tasks: Vec<(GameStore, JoinHandle<StorePriceResult>)> = Vec::new();
 
     let mut steam_app_ids: Vec<u32> = Vec::new();
     let mut desired_prices: HashMap<String, f64> = HashMap::new();
@@ -107,16 +108,11 @@ pub async fn check_prices(
                     })
                     .await;
                 match result {
-                    Ok(sales) => (GameStore::STEAM, StorePriceResult::Success(sales)),
-                    Err(SearchError::SemaphoreError(e)) => {
-                        (GameStore::STEAM, StorePriceResult::Error(e.to_string()))
-                    }
-                    Err(SearchError::StoreError(e)) => {
-                        (GameStore::STEAM, StorePriceResult::Error(e.to_string()))
-                    }
+                    Ok(sales) => StorePriceResult::Success(sales),
+                    Err(e) => StorePriceResult::Error(e.to_string()),
                 }
             });
-            tasks.push(task);
+            tasks.push((GameStore::STEAM, task));
 
             steam_app_ids.clear();
             desired_prices.clear();
@@ -137,14 +133,14 @@ pub async fn check_prices(
                     .await;
 
                 match result {
-                    Ok(info) if desired_price >= info.current_price => (
-                        GameStore::GOOD_OLD_GAMES,
-                        StorePriceResult::Success(vec![info]),
-                    ),
-                    _ => (GameStore::GOOD_OLD_GAMES, StorePriceResult::Success(vec![])),
+                    Ok(info) if desired_price >= info.current_price => {
+                        StorePriceResult::Success(vec![info])
+                    }
+                    Err(e) => StorePriceResult::Error(e.to_string()),
+                    _ => StorePriceResult::Success(vec![]),
                 }
             });
-            tasks.push(task);
+            tasks.push((GameStore::GOOD_OLD_GAMES, task));
         }
 
         if !elem.microsoft_store_id.is_empty() {
@@ -160,17 +156,14 @@ pub async fn check_prices(
                     .await;
 
                 match result {
-                    Ok(info) if desired_price >= info.current_price => (
-                        GameStore::MICROSOFT_STORE_PC,
-                        StorePriceResult::Success(vec![info]),
-                    ),
-                    _ => (
-                        GameStore::MICROSOFT_STORE_PC,
-                        StorePriceResult::Success(vec![]),
-                    ),
+                    Ok(info) if desired_price >= info.current_price => {
+                        StorePriceResult::Success(vec![info])
+                    }
+                    Err(e) => StorePriceResult::Error(e.to_string()),
+                    _ => StorePriceResult::Success(vec![]),
                 }
             });
-            tasks.push(task);
+            tasks.push((GameStore::MICROSOFT_STORE_PC, task));
         }
     }
 
@@ -178,17 +171,33 @@ pub async fn check_prices(
     let mut gog_sales: Vec<SaleInfo> = Vec::new();
     let mut microsoft_store_sales: Vec<SaleInfo> = Vec::new();
 
-    let results = futures::future::join_all(tasks).await;
-    for (store, price_result) in results.into_iter().flatten() {
+    let results = futures::future::join_all(
+        tasks
+            .into_iter()
+            .map(|(store, task)| async move { (store, task.await) }),
+    )
+    .await;
+    let mut store_errs: Vec<String> = Vec::new();
+    let mut join_errs: Vec<String> = Vec::new();
+    for (game_store, price_result) in results.into_iter() {
         match price_result {
-            StorePriceResult::Success(mut sales) => match store {
+            Ok(StorePriceResult::Success(mut sales)) => match game_store {
                 GameStore::STEAM => steam_sales.append(&mut sales),
                 GameStore::GOOD_OLD_GAMES => gog_sales.append(&mut sales),
                 GameStore::MICROSOFT_STORE_PC => microsoft_store_sales.append(&mut sales),
             },
-            StorePriceResult::Error(e) => {
-                eprintln!("Error from {}: {}", store, e);
+            Ok(StorePriceResult::Error(e)) => {
+                store_errs.push(format!(
+                    "{} game search failed: {}",
+                    game_store.get_name(),
+                    e
+                ));
             }
+            Err(e) => join_errs.push(format!(
+                "{} had an issue with a task: {}",
+                game_store.get_name(),
+                e
+            )),
         }
     }
 
@@ -209,6 +218,33 @@ pub async fn check_prices(
         GameStore::MICROSOFT_STORE_PC,
         use_html,
     ));
+
+    let mut failure_summary = String::new();
+    if !store_errs.is_empty() {
+        let err_str = store_errs.into_iter().collect::<Vec<String>>().join("\n");
+        failure_summary.push_str("\nThese game searches failed due to:\n");
+        failure_summary.push_str(&err_str);
+    }
+    if !join_errs.is_empty() {
+        let err_str = join_errs.into_iter().collect::<Vec<String>>().join("\n");
+        failure_summary.push_str("\nThese tasks failed due to:\n");
+        failure_summary.push_str(&err_str);
+    }
+
+    // Print Errors
+    if !failure_summary.is_empty() {
+        if output.is_empty() {
+            return Err(GenericError::Message(format!(
+                "No sales could be returned;  lookup failures occurred, so results may be incomplete\n{}",
+                failure_summary
+            )));
+        }
+        eprintln!(
+            "Some lookup failures occurred; displayed sales may be incomplete:\n{}",
+            failure_summary
+        );
+    }
+
     Ok(output)
 }
 
