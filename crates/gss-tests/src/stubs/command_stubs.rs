@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use constants::operations::{properties::DATA_DIR, thresholds::THRESHOLDS};
-use dotenv::dotenv as dotenv_linux;
-use dotenvy::dotenv as dotenv_windows;
+use dotenvy::dotenv;
 use files::{csv, general};
 use serde_json::json;
 use types::internal::data::{GameThreshold, SaleInfo, SimpleGameThreshold};
@@ -47,7 +46,7 @@ pub fn add_threshold(
             let mut thresholds_data = data;
             *thresholds_data.get_mut(THRESHOLDS.to_string()).unwrap() = json!(thresholds);
             let thresholds_str = serde_json::to_string_pretty(&thresholds_data);
-            general::write_to_file(
+            let _ = general::write_to_file(
                 threshold_path.display().to_string(),
                 thresholds_str.expect("Cannot update thresholds for testing"),
             );
@@ -67,15 +66,11 @@ pub fn get_sample_csv(filename: &str) -> String {
             price: 7.99,
         },
     ];
-    if cfg!(target_os = "windows") {
-        dotenv_windows().ok();
-    } else if cfg!(target_os = "linux") {
-        dotenv_linux().ok();
-    }
-    let test_path = properties::get_test_path();
+    dotenv().ok();
+    let test_path = properties::get_test_path().expect("Cannot get test path for stub");
     let path_buf: PathBuf = [&test_path, DATA_DIR, filename].iter().collect();
     let csv_path = path_buf.display().to_string();
-    csv::generate_csv(&csv_path, thresholds);
+    csv::generate_csv(&csv_path, thresholds).expect("Cannot generate csv");
     csv_path
 }
 

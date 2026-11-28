@@ -1,5 +1,5 @@
 [package]
-name = "alerting"
+name = "notifications"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -13,6 +13,7 @@ test = false
 types = { path = "../types" }
 properties = { path = "../properties" }
 constants = { path = "../constants" }
+errors = { path = "../errors" }
 
 # External crates
 lettre.workspace = true

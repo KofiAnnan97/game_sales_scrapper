@@ -6,16 +6,16 @@ members = [
     "crates/gss-core/errors", 
     "crates/gss-core/files",
     "crates/gss-core/properties",
-    "crates/gss-core/file_ops",
+    "crates/gss-core/operations",
     "crates/gss-core/stores",
-    "crates/gss-core/alerting", 
+    "crates/gss-core/notifications",
     "crates/gss-app",
     "crates/gss-cli", 
     "crates/gss-tests"
 ]
 
 [workspace.package]
-version = "0.3.2-alpha"
+version = "0.3.2-beta"
 authors = ["Elinam Gbordzoe <elinamgbordzoe@gmail.com>"]
 edition = "2024"
 
@@ -29,15 +29,13 @@ strip = "symbols"
 
 [workspace.dependencies]
 reqwest = { version = "0.13.5", features = ["json", "blocking","query"] }
-tokio = { version = "1.53.1", features = ["full"] }
+tokio = { version = "1.54.1", features = ["full"] }
 clap = { version = "4.6.1", features = ["derive", "cargo"] }
-dotenv = "0.15.0"
 dotenvy = "0.15.7"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 regex = "1.12.4"
-exitcode = "1.1.2"
-lettre = "0.11.22"
+lettre = "0.11.24"
 csv = "1.4.0"
 aes-gcm = "0.10.3"
 rand = "0.9.2"
@@ -50,5 +48,5 @@ iced_aw = { version = "0.14.1", features = ["full"] }
 mockall = "0.14.0"
 async-trait = "0.1.89"
 rfd = "0.17.2"
-url = "2.5.8"
+url = "2.5.9"
 rpassword = "7.5.4"

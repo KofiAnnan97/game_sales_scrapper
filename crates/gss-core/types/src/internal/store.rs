@@ -1,7 +1,5 @@
-use std::{fmt::Display, write};
-
 use crate::internal::data::SaleInfo;
-
+use std::{fmt::Display, write};
 // Store IDs
 const STEAM_STORE_ID: &str = "steam";
 const GOG_STORE_ID: &str = "gog";
@@ -41,6 +39,14 @@ impl GameStore {
             GameStore::GOOD_OLD_GAMES => GOG_STORE_NAME,
             GameStore::MICROSOFT_STORE_PC => MICROSOFT_STORE_NAME,
         }
+    }
+
+    pub fn get_all_stores() -> [GameStore; 3] {
+        [
+            GameStore::STEAM,
+            GameStore::GOOD_OLD_GAMES,
+            GameStore::MICROSOFT_STORE_PC,
+        ]
     }
 }
 

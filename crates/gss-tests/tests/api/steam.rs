@@ -12,25 +12,40 @@ static TMP_DIR_TITLE: &str = "steam_api";
 
 #[tokio::test]
 async fn search_game() {
-    let mut cache_filepath: PathBuf = [&properties::get_test_path(), DATA_DIR, CACHE_FILENAME]
+    let mut cache_filepath: PathBuf = [
+        &properties::get_test_path().expect("Could not get test path for cache"),
+        DATA_DIR,
+        CACHE_FILENAME,
+    ]
+    .iter()
+    .collect();
+    let cache_is_valid = |path: &Path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .is_some_and(|data| serde_json::from_str::<serde_json::Value>(&data).is_ok())
+    };
+    if !cache_is_valid(&cache_filepath) {
+        cache_filepath = [
+            &properties::get_project_path().expect("Could not get project path for cache "),
+            DATA_DIR,
+            CACHE_FILENAME,
+        ]
         .iter()
         .collect();
-    if !Path::new(&cache_filepath).is_file() {
-        cache_filepath = [&properties::get_project_path(), DATA_DIR, CACHE_FILENAME]
-            .iter()
-            .collect();
     }
 
-    if !Path::new(&cache_filepath).is_file() {
-        panic!("Could not find the cache file. Test cannot continue.")
-    }
-
-    let _test_env = tmp_setup::setup_tmp_environment(
-        TMP_DIR_TITLE,
-        file_operations::load_steam_cache(&cache_filepath),
-    );
+    let steam_cache = if cache_is_valid(&cache_filepath) {
+        file_operations::load_steam_cache(&cache_filepath)
+    } else {
+        eprintln!("Could not load any steam games. Cache set to 0.");
+        Vec::new()
+    };
+    let _test_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, steam_cache, Vec::new());
     let _ = properties::load_properties();
-    properties::set_test_mode(true);
+    match properties::set_test_mode(true) {
+        Ok(_) => (),
+        Err(_) => eprintln!("Setting test mode true for Steam search failed"),
+    };
 
     let client = reqwest::Client::new();
     let search_list = steam::search_by_keyphrase(GAME_TITLE, &client)

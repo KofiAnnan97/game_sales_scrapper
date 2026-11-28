@@ -4,9 +4,11 @@ use types::internal::store::GameStore;
 use gss_app::app::enums::{SortColumn, SortOrder, StoreSearchResult, Tab, View};
 use gss_app::app::message::MainMessage;
 use gss_app::app::state::App;
+use gss_app::utils::pricing_utils::{SalesFetchResult, StoreFailures};
 use gss_app::views::preview::PreviewMessage;
 use gss_app::views::settings::Page;
 use gss_tests::utils::tmp_setup;
+use std::collections::HashMap;
 
 const TMP_DIR_TITLE: &str = "gss_app";
 
@@ -26,9 +28,11 @@ pub mod search {
 
     #[test]
     fn store_search_result_ids_are_split_by_store() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let steam = StoreSearchResult::Steam {
             title: "Portal".into(),
@@ -52,9 +56,11 @@ pub mod search {
 
     #[test]
     fn start_search_tracks_selected_stores_and_progress() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.selected_stores = vec![GameStore::STEAM, GameStore::GOOD_OLD_GAMES];
@@ -82,9 +88,11 @@ pub mod search {
 
     #[test]
     fn check_price_error_shows_dialog() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         let _ = app.0.update(
@@ -101,9 +109,11 @@ pub mod search {
 
     #[test]
     fn selecting_result_without_auto_advance() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.auto_advance_enabled = false;
@@ -140,9 +150,11 @@ pub mod search {
 
     #[test]
     fn selecting_result_with_auto_advance() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.auto_advance_enabled = true;
@@ -168,6 +180,55 @@ pub mod search {
 
         tmp_env.tear_down();
     }
+
+    #[test]
+    fn get_sales_failure_summary_reports_for_each_store() {
+        let failures = HashMap::from([(
+            GameStore::STEAM,
+            StoreFailures {
+                store_call: 2,
+                semaphore: 1,
+                task: 0,
+            },
+        )]);
+        let result = SalesFetchResult {
+            failures,
+            ..SalesFetchResult::default()
+        };
+
+        assert_eq!(
+            result.failure_summary().as_deref(),
+            Some(
+                "Steam: 3 game(s) failed (2 store calls, 1 search capacity); \
+                 Good Old Games (GOG): 0 game(s) failed (0 store calls, 0 search capacity); \
+                 Microsoft Store (PC): 0 game(s) failed (0 store calls, 0 search capacity)"
+            )
+        );
+    }
+
+    #[test]
+    fn get_sales_checks_if_all_lookups_failed() {
+        let failures = HashMap::from([(
+            GameStore::STEAM,
+            StoreFailures {
+                store_call: 2,
+                semaphore: 1,
+                task: 0,
+            },
+        )]);
+        let result = SalesFetchResult {
+            failures,
+            attempted_lookups: 3,
+            ..SalesFetchResult::default()
+        };
+        assert!(result.all_lookups_failed());
+
+        let partial_result = SalesFetchResult {
+            attempted_lookups: 4,
+            ..result
+        };
+        assert!(!partial_result.all_lookups_failed());
+    }
 }
 
 pub mod bulk_insert {
@@ -175,9 +236,11 @@ pub mod bulk_insert {
 
     #[test]
     fn advance_to_next_game() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.bulk_simple_threshs = vec![
@@ -201,9 +264,11 @@ pub mod bulk_insert {
 
     #[test]
     fn return_none_when_done() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.bulk_simple_threshs = vec![SimpleGameThreshold {
@@ -221,9 +286,11 @@ pub mod bulk_insert {
 
     #[test]
     fn returns_current_game() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.bulk_simple_threshs = vec![
@@ -247,9 +314,11 @@ pub mod bulk_insert {
 
     #[test]
     fn get_next_search_from_csv() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.selected_stores = vec![GameStore::STEAM];
@@ -280,9 +349,11 @@ pub mod bulk_insert {
 
     #[test]
     fn no_games_loaded_from_csv() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.bulk_simple_threshs.clear();
@@ -307,9 +378,11 @@ pub mod thresholds {
 
     #[test]
     fn insert() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut thresholds_list = Vec::new();
 
@@ -335,9 +408,11 @@ pub mod thresholds {
 
     #[test]
     fn update() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut thresholds_list = vec![GameThreshold {
             title: "Example Game".into(),
@@ -372,9 +447,11 @@ pub mod thresholds {
 
     #[test]
     fn sync_to_alias_and_price_edits() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.thresholds = vec![
@@ -408,9 +485,11 @@ pub mod thresholds {
 
     #[test]
     fn sort_column_order_cycle() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.threshold_sort_column = None;
@@ -438,9 +517,11 @@ pub mod thresholds {
 
     #[test]
     fn threshold_edits_capture_user_changes() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.threshold_alias_edits = vec!["Original Alias".into()];
@@ -461,9 +542,11 @@ pub mod thresholds {
 
     #[test]
     fn alias_and_price_changes_for_new_entries_saved_in_buffer() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
 
@@ -486,9 +569,11 @@ pub mod caching {
 
     #[test]
     fn update_cache_error_shows_dialog() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         let _ = app
@@ -509,9 +594,11 @@ pub mod logging {
 
     #[test]
     fn log_start_search_with_no_stores() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.selected_stores.clear();
@@ -532,9 +619,11 @@ pub mod logging {
 
     #[test]
     fn logs_start_search_with_no_query() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.search_query.clear();
@@ -563,9 +652,11 @@ pub mod interface {
 
     #[test]
     fn opening_and_closing_settings_page() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
 
@@ -583,9 +674,11 @@ pub mod interface {
 
     #[test]
     fn opening_and_closing_logging_page() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
 
@@ -602,9 +695,11 @@ pub mod interface {
 
     #[test]
     fn opening_and_closing_sales_preview_page() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
 
@@ -621,9 +716,11 @@ pub mod interface {
 
     #[test]
     fn opens_email_settings() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
 
@@ -639,9 +736,11 @@ pub mod interface {
     // Fix this test (also make these tests not update the actual settings, config or thresholds files)
     #[test]
     fn toggle_store_options() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.available_stores = vec![GameStore::STEAM, GameStore::GOOD_OLD_GAMES];
@@ -664,9 +763,11 @@ pub mod interface {
 
     #[test]
     fn hide_dialog_clears_error_state() {
-        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new());
-        let _ = properties::load_properties();
-        properties::set_test_mode(true);
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
 
         let mut app = App::new(String::new());
         app.0.show_dialog = true;
