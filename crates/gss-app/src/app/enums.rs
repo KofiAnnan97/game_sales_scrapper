@@ -48,6 +48,13 @@ pub enum Error {
     IoError(io::ErrorKind),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DialogType {
+    None,
+    Message,
+    Option,
+}
+
 impl StoreSearchResult {
     pub fn title(&self) -> &str {
         match self {

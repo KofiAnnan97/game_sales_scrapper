@@ -771,13 +771,13 @@ pub mod interface {
 
         let mut app = App::new(String::new());
         app.0.show_dialog = true;
-        app.0.status_message = "ERROR".into();
+        app.0.message_status = "ERROR".into();
         app.0.message_details = "Something went wrong".into();
 
         let _ = app.0.update(MainMessage::HideDialog.into());
 
         assert!(!app.0.show_dialog);
-        assert!(app.0.status_message.is_empty());
+        assert!(app.0.message_status.is_empty());
         assert!(app.0.message_details.is_empty());
 
         tmp_env.tear_down();

@@ -68,7 +68,8 @@ pub struct App {
     pub settings_page: Page,
     pub store_settings_expanded: bool,
     // Logging variables
-    pub status_message: String,
+    pub dialog_type: DialogType,
+    pub message_status: String,
     pub message_details: String,
     pub manual_prune_window: Option<window::Id>,
     pub manual_prune_open: bool,

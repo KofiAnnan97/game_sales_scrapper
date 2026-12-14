@@ -133,7 +133,7 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
             //         base_view,
             //         cs::backdrop(MainMessage::HideDialog.into()),
             //         center(message_dialog(
-            //             &app.status_message,
+            //             &app.message_status,
             //             &app.message_details,
             //             MainMessage::HideDialog.into()
             //         ))
