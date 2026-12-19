@@ -107,8 +107,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     let content = column![body,].width(Length::Fill).height(Length::Fill);
 
-    if app.dialog_type == DialogType::Message {
-        stack![
+    match app.dialog_type {
+        DialogType::None => content.into(),
+        DialogType::Message => stack![
             content,
             cs::backdrop(MainMessage::HideDialog.into()),
             center(cw::message_dialog(
@@ -117,9 +118,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 MainMessage::CloseSettings.into()
             ))
         ]
-        .into()
-    } else if app.dialog_type == DialogType::Option {
-        stack![
+        .into(),
+        DialogType::Option => stack![
             content,
             cs::backdrop(MainMessage::HideDialog.into()),
             center(cw::option_dialog(
@@ -131,9 +131,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 MainMessage::CloseSettings.into()
             ))
         ]
-        .into()
-    } else {
-        content.into()
+        .into(),
     }
 }
 

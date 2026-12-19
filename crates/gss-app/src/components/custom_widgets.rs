@@ -347,8 +347,8 @@ pub fn message_dialog<'a, M: Clone + 'static>(
         .spacing(24)
         .padding(24),
     )
-    .width(360)
-    .max_width(360)
+    .width(400)
+    .max_width(400)
     .style(dialog_style)
 }
 
@@ -380,8 +380,8 @@ pub fn option_dialog<'a, M: Clone + 'static>(
         .spacing(24)
         .padding(24),
     )
-    .width(450)
-    .max_width(450)
+    .width(400)
+    .max_width(400)
     .style(dialog_style)
 }
 

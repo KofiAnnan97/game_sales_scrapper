@@ -236,9 +236,7 @@ impl App {
                 }
                 self.active_view = View::Settings;
                 self.settings_page = Page::General;
-                self.dialog_type = DialogType::None;
-                self.message_status.clear();
-                self.message_details.clear();
+                self.reset_dialog_state();
                 self.logger
                     .debug(Screen::Settings, "Switching to Settings view");
                 Task::none()
@@ -920,7 +918,7 @@ impl App {
                     match thresholds::remove(&title) {
                         Ok(_) => self.logger.info(
                             Screen::Thresholds,
-                            &format!("Successfully removed {}", title),
+                            &format!("Successfully removed threshold for '{}'", title),
                         ),
                         Err(e) => {
                             let err_msg = format!("Failed to remove due to {}", e);
@@ -933,8 +931,6 @@ impl App {
                     };
                     self.thresholds = thresholds::load_thresholds().unwrap_or_default();
                     self.sync_threshold_edits();
-                    self.logger
-                        .info(Screen::Thresholds, &format!("Removed threshold {}.", title));
                 }
                 Task::none()
             }
@@ -948,18 +944,8 @@ impl App {
                 Task::none()
             }
             MainMessage::HideDialog => {
-                self.dialog_type = DialogType::None;
                 self.show_dialog = false;
-                // self.is_caching_in_progress = true;
-
-                if self
-                    .message_status
-                    .eq_ignore_ascii_case(LogLevel::ERROR.as_str())
-                {
-                    self.dialog_type = DialogType::None;
-                    self.message_details.clear();
-                    self.message_status.clear();
-                }
+                self.reset_dialog_state();
                 Task::none()
             }
             MainMessage::StoreSettingsExpanded(is_expanded) => {
@@ -1018,7 +1004,7 @@ impl App {
         self.manual_prune_open = true;
 
         let (id, task) = window::open(window::Settings {
-            size: iced::Size::new(700.0, 500.0),
+            size: iced::Size::new(700.0, 550.0),
             position: window::Position::Centered,
             resizable: false,
             ..Default::default()
@@ -1060,9 +1046,7 @@ impl App {
                 if self.view_bar.is_empty() || !self.view_bar.contains(&View::Settings) {
                     self.view_bar.push(View::Settings);
                 }
-                self.dialog_type = DialogType::None;
-                self.message_status.clear();
-                self.message_details.clear();
+                self.reset_dialog_state();
                 Task::none()
             }
             PreviewMessage::SendLogEvent(level, msg) => {
@@ -1079,6 +1063,25 @@ impl App {
     fn update_logging(&mut self, message: LoggingMessage) -> Task<Message> {
         match message {
             LoggingMessage::OpenManualPrune => self.open_manual_prune(),
+            LoggingMessage::PruneCompleted(result) => {
+                self.message_details = result.summary();
+                if result.failures.is_empty() {
+                    self.message_status = LogLevel::INFO.to_string();
+                    self.logger.info(Screen::Logs, &self.message_details);
+                } else if result.deleted > 0 || result.missing > 0 {
+                    self.message_status = LogLevel::WARN.to_string();
+                    self.logger.warn(Screen::Logs, &self.message_details);
+                } else {
+                    self.message_status = LogLevel::ERROR.to_string();
+                    self.logger.error(Screen::Logs, &self.message_details);
+                }
+                self.dialog_type = if result.failures.is_empty() {
+                    DialogType::Option
+                } else {
+                    DialogType::Message
+                };
+                Task::none()
+            }
             LoggingMessage::Exit => {
                 self.active_view = View::Base;
                 self.view_bar.retain(|&view| view != View::Logs);
@@ -1090,6 +1093,7 @@ impl App {
                 self.logger.debug(Screen::Logs, "Closed Log view");
                 Task::none()
             }
+
             logging_message => self
                 .logging_view
                 .update(logging_message)
@@ -1108,6 +1112,7 @@ impl App {
                 } else if Some(id) == self.manual_prune_window {
                     self.manual_prune_open = false;
                     self.manual_prune_window = None;
+                    self.reset_dialog_state();
                     window::close(id)
                 } else {
                     Task::none()
@@ -1121,6 +1126,10 @@ impl App {
 
     pub fn view(&self, window_id: window::Id) -> Element<'_, Message> {
         main_view(self, window_id)
+    }
+
+    pub(crate) fn view_thresholds(&self) -> Element<'_, Message> {
+        thrshlds_view::thresholds_tab(self)
     }
 
     fn refresh_state(&mut self) {
@@ -1140,6 +1149,12 @@ impl App {
         self.project_path = properties::get_project_path().unwrap_or_default();
         self.test_path = properties::get_test_path().unwrap_or_default();
         self.test_mode = properties::is_testing_enabled().unwrap_or_default();
+    }
+
+    fn reset_dialog_state(&mut self) {
+        self.dialog_type = DialogType::None;
+        self.message_status.clear();
+        self.message_details.clear();
     }
 
     pub fn insert_threshold(
@@ -1173,10 +1188,6 @@ impl App {
             });
             true
         }
-    }
-
-    pub(crate) fn view_thresholds(&self) -> Element<'_, Message> {
-        thrshlds_view::thresholds_tab(self)
     }
 
     fn start_game_search(&mut self, query: String) -> Task<Message> {

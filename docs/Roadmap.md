@@ -13,9 +13,9 @@
   - General
     - [ ] Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
   - Application
-    - [ ] Add message dialog for failure for updating cache (Steam settings)
+    - [X] Add message dialog for failure for updating cache (Steam settings)
     - [ ] Add message dialog for failed storefront calls
-    - [ ] Add feedback message to Prune all logs button in Settings
+    - [X] Add feedback message to Prune all logs button in Settings
   - Command Line
     - [ ] When getting sales a failed batch loses the entire batch’s results (it should only fail what couldn't be retrieved 
     unless the initial call fails)

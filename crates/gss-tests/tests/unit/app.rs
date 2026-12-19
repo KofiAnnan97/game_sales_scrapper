@@ -5,6 +5,7 @@ use gss_app::app::enums::{SortColumn, SortOrder, StoreSearchResult, Tab, View};
 use gss_app::app::message::MainMessage;
 use gss_app::app::state::App;
 use gss_app::utils::pricing_utils::{SalesFetchResult, StoreFailures};
+use gss_app::views::logs::PruneResult;
 use gss_app::views::preview::PreviewMessage;
 use gss_app::views::settings::Page;
 use gss_tests::utils::tmp_setup;
@@ -591,6 +592,21 @@ pub mod caching {
 
 pub mod logging {
     use super::*;
+
+    #[test]
+    fn prune_summary_reports_partial_failure() {
+        let result = PruneResult {
+            selected: 3,
+            deleted: 2,
+            missing: 0,
+            failures: vec!["old.log: Permission denied".into()],
+        };
+
+        let summary = result.summary();
+
+        assert!(summary.contains("Deleted 2/3 log file(s)."));
+        assert!(summary.contains("old.log: Permission denied"));
+    }
 
     #[test]
     fn log_start_search_with_no_stores() {

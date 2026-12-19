@@ -316,7 +316,10 @@ pub fn get_timestamp(file_name: &str) -> String {
 
 pub fn delete_log(file_name: &str) -> Result<bool, FileOperationError> {
     if !is_valid_log_filename(file_name) || Path::new(file_name).components().count() != 1 {
-        return Ok(false);
+        return Err(FileOperationError::Message(format!(
+            "Invalid log file name: '{}'.",
+            file_name
+        )));
     }
 
     let log_dir = PathBuf::from(get_log_path()?);
