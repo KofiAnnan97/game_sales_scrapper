@@ -46,17 +46,34 @@ pub struct TempEnvironment {
     prev_dotenv_vars: Vec<(String, Option<String>)>,
 }
 
-impl TempEnvironment {
-    pub fn tear_down(self) {
+impl Drop for TempEnvironment {
+    fn drop(&mut self) {
         for (env_var, value) in &self.prev_dotenv_vars {
             restore_env_var(env_var, value.clone());
         }
         clean_up(
             &self.prev_dir,
             &self.temp_dir,
-            self.prev_project_path,
-            self.prev_test_path,
+            self.prev_project_path.clone(),
+            self.prev_test_path.clone(),
         );
+    }
+}
+
+impl TempEnvironment {
+    pub fn tear_down(self) {
+        drop(self)
+    }
+
+    pub fn track_env_var(&mut self, env_var: &str) {
+        if !self
+            .prev_dotenv_vars
+            .iter()
+            .any(|(tracked_env_var, _)| tracked_env_var == env_var)
+        {
+            self.prev_dotenv_vars
+                .push((env_var.to_string(), retrieve_env_var(env_var)));
+        }
     }
 }
 
@@ -174,14 +191,6 @@ pub fn setup_tmp_environment(
     let prev_test_path = retrieve_env_var(TEST_PATH_ENV);
     let prev_dir = env::current_dir().unwrap();
 
-    unsafe {
-        env::set_var(PROJECT_PATH_ENV, temp_dir.display().to_string());
-        env::set_var(
-            TEST_PATH_ENV,
-            temp_dir.join(DEFAULT_TEST_DIR).display().to_string(),
-        );
-    }
-
     let managed_dotenv_vars = [
         STEAM_API_KEY_ENV,
         RECIPIENT_EMAIL_ENV,
@@ -196,6 +205,27 @@ pub fn setup_tmp_environment(
         .map(|env_var| (env_var.to_string(), retrieve_env_var(env_var)))
         .collect::<Vec<_>>();
 
+    let temp_env = TempEnvironment {
+        _guard: guard,
+        temp_dir,
+        prev_project_path,
+        prev_test_path,
+        prev_dir,
+        prev_dotenv_vars,
+    };
+
+    unsafe {
+        env::set_var(PROJECT_PATH_ENV, temp_env.temp_dir.display().to_string());
+        env::set_var(
+            TEST_PATH_ENV,
+            temp_env
+                .temp_dir
+                .join(DEFAULT_TEST_DIR)
+                .display()
+                .to_string(),
+        );
+    }
+
     for env_var in managed_dotenv_vars {
         unsafe {
             env::remove_var(env_var);
@@ -208,20 +238,13 @@ pub fn setup_tmp_environment(
             .map(|(env_var, value)| format!("{env_var}=\"{value}\""))
             .collect::<Vec<_>>()
             .join("\n");
-        general::write_file(&temp_dir, ENV_FILENAME, &env_data)
+        general::write_file(&temp_env.temp_dir, ENV_FILENAME, &env_data)
             .expect("Could not write the test environment file.");
-        env::set_current_dir(&temp_dir)
+        env::set_current_dir(&temp_env.temp_dir)
             .expect("Could not set the current directory to the test environment.");
     }
 
-    TempEnvironment {
-        _guard: guard,
-        temp_dir,
-        prev_project_path,
-        prev_test_path,
-        prev_dir,
-        prev_dotenv_vars,
-    }
+    temp_env
 }
 
 pub fn test_dotenv_vars() -> Vec<(&'static str, &'static str)> {
@@ -242,11 +265,19 @@ pub fn clean_up(
     prev_project_path: Option<String>,
     prev_test_path: Option<String>,
 ) {
-    env::set_current_dir(prev_dir).unwrap();
+    env::set_current_dir(prev_dir)
+        .unwrap_or_else(|e| eprintln!("Failed to reset the current directory: {}", e));
     restore_env_var(PROJECT_PATH_ENV, prev_project_path);
     restore_env_var(TEST_PATH_ENV, prev_test_path);
     if temp_dir.exists() {
-        fs::remove_dir_all(temp_dir).unwrap();
-        println!("Cleaned up temporary directory: {}", temp_dir.display());
+        if let Err(e) = fs::remove_dir_all(temp_dir) {
+            eprintln!(
+                "Failed to remove temporary directory {}: {}",
+                temp_dir.display(),
+                e
+            );
+        } else {
+            println!("Cleaned up temporary directory: {}", temp_dir.display());
+        }
     }
 }

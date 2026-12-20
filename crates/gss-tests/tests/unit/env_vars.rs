@@ -25,7 +25,7 @@ fn delete_decrypt_key() {
 
 #[test]
 fn check_environment_variables() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let steam_api_key_val = "INITIAL";
     let recipient_email_val = "recipient@example.com";
     let smtp_host_val = "smtp.initial.com";
@@ -41,9 +41,9 @@ fn check_environment_variables() {
         smtp_email_val,
         smtp_username_val,
         smtp_password_val,
-        &_tmp_env.temp_dir,
+        &tmp_env.temp_dir,
     );
-    general::write_file(&_tmp_env.temp_dir, ENV_FILENAME, &env_data)
+    general::write_file(&tmp_env.temp_dir, ENV_FILENAME, &env_data)
         .expect("Could not write the environment variables to the test .env file.");
 
     unsafe {
@@ -57,7 +57,7 @@ fn check_environment_variables() {
         env::remove_var(PROJECT_PATH_ENV);
         env::remove_var(TEST_PATH_ENV);
     }
-    env::set_current_dir(&_tmp_env.temp_dir)
+    env::set_current_dir(&tmp_env.temp_dir)
         .expect("Could not set the current directory to the environment-variable test directory.");
 
     let vars =
@@ -147,13 +147,13 @@ fn check_environment_variables() {
             user.unwrap()
         );
         assert_eq!(
-            _tmp_env.temp_dir.display().to_string(),
+            tmp_env.temp_dir.display().to_string(),
             project_path.unwrap(),
             "Environment variable should be {} not {}",
-            _tmp_env.temp_dir.display(),
+            tmp_env.temp_dir.display(),
             project_path.unwrap()
         );
-        let expected_test_path = _tmp_env.temp_dir.join(DEFAULT_TEST_DIR);
+        let expected_test_path = tmp_env.temp_dir.join(DEFAULT_TEST_DIR);
         assert_eq!(
             expected_test_path.display().to_string(),
             test_path.unwrap(),
@@ -162,13 +162,13 @@ fn check_environment_variables() {
             test_path.unwrap()
         );
 
-        _tmp_env.tear_down();
+        tmp_env.tear_down();
     }
 }
 
 #[test]
 fn no_variables() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let steam_api_key_val = "";
     let recipient_email_val = "";
     let smtp_host_val = "";
@@ -184,9 +184,9 @@ fn no_variables() {
         smtp_email_val,
         smtp_username_val,
         smtp_password_val,
-        &_tmp_env.temp_dir,
+        &tmp_env.temp_dir,
     );
-    general::write_file(&_tmp_env.temp_dir, ENV_FILENAME, &env_data)
+    general::write_file(&tmp_env.temp_dir, ENV_FILENAME, &env_data)
         .expect("Could not write empty environment variables to the test .env file.");
 
     unsafe {
@@ -200,7 +200,7 @@ fn no_variables() {
         env::remove_var(PROJECT_PATH_ENV);
         env::remove_var(TEST_PATH_ENV);
     }
-    env::set_current_dir(&_tmp_env.temp_dir)
+    env::set_current_dir(&tmp_env.temp_dir)
         .expect("Could not set the current directory to the empty-environment test directory.");
 
     let vars = env_vars::get_variables()
@@ -282,13 +282,13 @@ fn no_variables() {
         user.unwrap()
     );
     assert_eq!(
-        _tmp_env.temp_dir.display().to_string(),
+        tmp_env.temp_dir.display().to_string(),
         project_path.unwrap(),
         "Environment variable should be {} not {}",
-        _tmp_env.temp_dir.display(),
+        tmp_env.temp_dir.display(),
         project_path.unwrap()
     );
-    let expected_test_path = _tmp_env.temp_dir.join(DEFAULT_TEST_DIR);
+    let expected_test_path = tmp_env.temp_dir.join(DEFAULT_TEST_DIR);
     assert_eq!(
         expected_test_path.display().to_string(),
         test_path.unwrap(),
@@ -297,15 +297,15 @@ fn no_variables() {
         test_path.unwrap()
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn decrypt_key_created() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
 
     let decrypt_file: PathBuf = [
-        _tmp_env.temp_dir.display().to_string(),
+        tmp_env.temp_dir.display().to_string(),
         CONFIG_DIR.to_string(),
         DECRYPT_FILENAME.to_string(),
     ]
@@ -316,7 +316,7 @@ fn decrypt_key_created() {
         !decrypt_file.exists(),
         "Decrypt key should not exist before creation"
     );
-    let initial_key = get_decrypt_key(_tmp_env.temp_dir.display().to_string())
+    let initial_key = get_decrypt_key(tmp_env.temp_dir.display().to_string())
         .expect("Could not create or retrieve the initial decryption key.");
     assert_eq!(
         32,
@@ -325,27 +325,32 @@ fn decrypt_key_created() {
     );
     assert!(decrypt_file.is_file(), "Decrypt key file should be created");
 
-    let curr_key = get_decrypt_key(_tmp_env.temp_dir.display().to_string())
+    let curr_key = get_decrypt_key(tmp_env.temp_dir.display().to_string())
         .expect("Could not retrieve the previously created decryption key.");
     assert_eq!(
         initial_key, curr_key,
         "Decrypt key should be reused from the same file"
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn read_custom_env_file() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
-    env::set_current_dir(&_tmp_env.temp_dir)
+    let mut tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let env_var_name = "CUSTOM_VAR";
+    tmp_env.track_env_var(env_var_name);
+    unsafe {
+        env::remove_var(env_var_name);
+    }
+
+    env::set_current_dir(&tmp_env.temp_dir)
         .expect("Could not set the current directory to the custom dotenv test directory.");
 
     let env_filename = "custom.env";
-    let env_var_name = "CUSTOM_VAR";
     let env_var_value = "CUSTOM_VALUE";
     let env_data = format!("{}=\"{}\"\n", env_var_name, env_var_value);
-    general::write_file(&_tmp_env.temp_dir, env_filename, &env_data)
+    general::write_file(&tmp_env.temp_dir, env_filename, &env_data)
         .expect("Could not write the custom dotenv test file.");
 
     env_vars::load_dotenv(Some(env_filename)).expect("Could not load the custom dotenv test file.");
@@ -359,8 +364,5 @@ fn read_custom_env_file() {
             .expect("Could not retrieve the variable loaded from the custom dotenv file.")
     );
 
-    _tmp_env.tear_down();
-    unsafe {
-        env::remove_var(env_var_name);
-    }
+    tmp_env.tear_down();
 }

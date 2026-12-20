@@ -19,7 +19,7 @@
   - Command Line
     - [X] When getting Steam sales a failed batch loses the entire batch’s results (if the initial call succeeds it should only fail what couldn't be retrieved)
 - Testing:
-  - [ ] Update each test to do clean up before execution. If one test fails that temp environment might cause other tests to fail.
+  - [X] Update temp setup to recover if a test panics so other tests do not fail as well.
  
 ### Backlog
 - Features/Updates

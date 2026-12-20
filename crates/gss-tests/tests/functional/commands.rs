@@ -29,7 +29,7 @@ const TMP_DIR_TITLE: &str = "commands";
 
 #[test]
 fn config_cmd() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let _ = properties::load_properties();
     let _ = Command::new("cargo")
         .args([
@@ -49,7 +49,7 @@ fn config_cmd() {
         .output()
         .expect("failed to execute process");
 
-    let settings_path = _tmp_env
+    let settings_path = tmp_env
         .temp_dir
         .join(CONFIG_DIR)
         .join(SETTINGS_FILENAME)
@@ -76,7 +76,7 @@ fn config_cmd() {
         !are_aliases_enabled,
         "Aliases should not be enabled in settings"
     );
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[tokio::test]
@@ -175,13 +175,13 @@ async fn bulk_insert_cmd() {
 
 #[test]
 fn update_price_cmd() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let _ = properties::load_properties();
     match properties::set_test_mode(true) {
         Ok(_) => (),
         Err(_) => eprintln!("Setting test mode for update_price_cmd failed"),
     };
-    let thresholds_path = _tmp_env
+    let thresholds_path = tmp_env
         .temp_dir
         .join(DEFAULT_TEST_DIR)
         .join(DATA_DIR)
@@ -304,18 +304,18 @@ fn update_price_cmd() {
         new_price,
         thresholds[0].desired_price
     );
-    _tmp_env.tear_down()
+    tmp_env.tear_down()
 }
 
 #[test]
 fn update_alias_cmd() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let _ = properties::load_properties();
     match properties::set_test_mode(true) {
         Ok(_) => (),
         Err(_) => eprintln!("Setting test mode for update_alias_cmd failed"),
     };
-    let thresholds_path = _tmp_env
+    let thresholds_path = tmp_env
         .temp_dir
         .join(DEFAULT_TEST_DIR)
         .join(DATA_DIR)
@@ -401,18 +401,18 @@ fn update_alias_cmd() {
         "The game alias should be {} not {}",
         new_alias, thresholds[0].alias
     );
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn remove_cmd() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let _ = properties::load_properties();
     match properties::set_test_mode(true) {
         Ok(_) => (),
         Err(_) => eprintln!("Setting test mode for remove_cmd failed"),
     };
-    let thresholds_path = _tmp_env
+    let thresholds_path = tmp_env
         .temp_dir
         .join(DEFAULT_TEST_DIR)
         .join(DATA_DIR)
@@ -503,12 +503,12 @@ fn remove_cmd() {
         thresholds.len(),
         "There should not be any thresholds present"
     );
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn list_selected_stores_cmd() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let _ = properties::load_properties();
     let _ = Command::new("cargo")
         .args([
@@ -566,18 +566,18 @@ fn list_selected_stores_cmd() {
             );
         }
     }
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn list_thresholds_cmd() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let _ = properties::load_properties();
     match properties::set_test_mode(true) {
         Ok(_) => (),
         Err(_) => eprintln!("Setting test mode for list_thresholds_cmd failed"),
     };
-    let thresholds_path = _tmp_env
+    let thresholds_path = tmp_env
         .temp_dir
         .join(DEFAULT_TEST_DIR)
         .join(DATA_DIR)
@@ -621,18 +621,18 @@ fn list_thresholds_cmd() {
         expected[0].1,
         results[0].1
     );
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[tokio::test]
 async fn check_prices_cmd() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let _ = properties::load_properties();
     match properties::set_test_mode(true) {
         Ok(_) => (),
         Err(_) => eprintln!("Setting test mode for check_prices_cmd failed"),
     };
-    let thresholds_path = _tmp_env
+    let thresholds_path = tmp_env
         .temp_dir
         .join(DEFAULT_TEST_DIR)
         .join(DATA_DIR)
@@ -735,5 +735,5 @@ async fn check_prices_cmd() {
         "{} -> Game title should be {} not {}",
         ms_name, expected_title, actual_title
     );
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
