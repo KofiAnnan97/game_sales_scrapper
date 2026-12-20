@@ -1,10 +1,15 @@
 use iced::alignment::Horizontal;
 use iced::widget::center;
-use iced::widget::{Button, Column, Container, Scrollable, checkbox, column, container, row, text};
+use iced::widget::{
+    Button, Column, Container, Scrollable, checkbox, column, container, row, stack, text,
+};
 use iced::{Alignment, Element, Length};
 
+use crate::app::message::MainMessage;
 use crate::app::message::Message;
 use crate::app::state::App;
+use crate::app::types::DialogType;
+use crate::components::{custom_styles as cs, custom_widgets as cw};
 use crate::views::logs::LoggingMessage;
 
 #[derive(Debug, Clone)]
@@ -35,7 +40,7 @@ pub fn checkable_logs(app: &App) -> Container<'_, Message> {
 }
 
 pub fn manual_prune(app: &App) -> Element<'_, Message> {
-    if app
+    let content = if app
         .logging_view
         .log_items
         .iter()
@@ -44,6 +49,33 @@ pub fn manual_prune(app: &App) -> Element<'_, Message> {
         regular_prune_view(app)
     } else {
         message_window(app, None, Some("There are no logs to prune."))
+    };
+
+    match app.dialog_type {
+        DialogType::None => content,
+        DialogType::Message => stack![
+            content,
+            cs::backdrop(MainMessage::HideDialog.into()),
+            center(cw::message_dialog(
+                &app.message_status,
+                &app.message_details,
+                MainMessage::HideDialog.into()
+            ))
+        ]
+        .into(),
+        DialogType::Option => stack![
+            content,
+            cs::backdrop(MainMessage::HideDialog.into()),
+            center(cw::option_dialog(
+                &app.message_status,
+                &app.message_details,
+                "Continue",
+                MainMessage::HideDialog.into(),
+                "Exit Pruning",
+                Message::CloseWindow(app.manual_prune_window.unwrap())
+            ))
+        ]
+        .into(),
     }
 }
 

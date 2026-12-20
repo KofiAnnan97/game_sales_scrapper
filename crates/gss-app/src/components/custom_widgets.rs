@@ -347,8 +347,41 @@ pub fn message_dialog<'a, M: Clone + 'static>(
         .spacing(24)
         .padding(24),
     )
-    .width(360)
-    .max_width(360)
+    .width(400)
+    .max_width(400)
+    .style(dialog_style)
+}
+
+pub fn option_dialog<'a, M: Clone + 'static>(
+    title: &'a str,
+    body: &'a str,
+    option_1: &'a str,
+    message_1: M,
+    option_2: &'a str,
+    message_2: M,
+) -> Container<'a, M> {
+    container(
+        column![
+            text(title),
+            text(body)
+                .size(16)
+                .width(Length::Fill)
+                .align_x(Horizontal::Center),
+            column![
+                row![
+                    button(option_1).padding([8, 24]).on_press(message_1),
+                    button(option_2).padding([8, 24]).on_press(message_2)
+                ]
+                .spacing(15)
+            ]
+            .width(Length::Fill)
+            .align_x(Horizontal::Right),
+        ]
+        .spacing(24)
+        .padding(24),
+    )
+    .width(400)
+    .max_width(400)
     .style(dialog_style)
 }
 

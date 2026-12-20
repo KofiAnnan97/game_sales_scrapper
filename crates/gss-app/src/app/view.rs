@@ -1,5 +1,5 @@
-use crate::app::enums::{Tab, View};
-use crate::components::custom_widgets as cw;
+use crate::app::types::{DialogType, Tab, View};
+use crate::components::{custom_styles as cs, custom_widgets as cw};
 use crate::views::settings as sttngs_view;
 use crate::views::settings::{alias_settings, store_selection};
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
     tabs,
     views::sub_windows::manual_prune,
 };
-use iced::widget::container;
+use iced::widget::{center, container, stack};
 use iced::{
     Element, Length, Padding,
     widget::{Button, column, row, text},
@@ -127,22 +127,19 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
     let logs_window: Element<'_, Message> = app.logging_view.view().map(Message::Logging);
 
     let right_pane = match app.active_view {
-        View::Base => {
-            // if app.show_dialog && app.tab == {
-            //     stack![
-            //         base_view,
-            //         cs::backdrop(MainMessage::HideDialog.into()),
-            //         center(message_dialog(
-            //             &app.status_message,
-            //             &app.message_details,
-            //             MainMessage::HideDialog.into()
-            //         ))
-            //     ]
-            //     .into()
-            // } else {
-            base_view.into()
-            // }
-        }
+        View::Base => match app.dialog_type {
+            DialogType::Message => stack![
+                base_view,
+                cs::backdrop(MainMessage::HideDialog.into()),
+                center(cw::message_dialog(
+                    &app.message_status,
+                    &app.message_details,
+                    MainMessage::HideDialog.into()
+                ))
+            ]
+            .into(),
+            _ => base_view.into(),
+        },
         View::Settings => settings_window,
         View::Preview => preview_window,
         View::Logs => logs_window,

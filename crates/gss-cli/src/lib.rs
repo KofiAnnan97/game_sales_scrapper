@@ -108,7 +108,13 @@ pub async fn check_prices(
                     })
                     .await;
                 match result {
-                    Ok(sales) => StorePriceResult::Success(sales),
+                    Ok(bulk_results) => {
+                        if bulk_results.errors.is_empty() {
+                            StorePriceResult::Success(bulk_results.sales_info)
+                        } else {
+                            StorePriceResult::Partial(bulk_results.sales_info, bulk_results.errors)
+                        }
+                    }
                     Err(e) => StorePriceResult::Error(e.to_string()),
                 }
             });
@@ -186,6 +192,20 @@ pub async fn check_prices(
                 GameStore::GOOD_OLD_GAMES => gog_sales.append(&mut sales),
                 GameStore::MICROSOFT_STORE_PC => microsoft_store_sales.append(&mut sales),
             },
+            Ok(StorePriceResult::Partial(mut sales, errors)) => {
+                match game_store {
+                    GameStore::STEAM => steam_sales.append(&mut sales),
+                    GameStore::GOOD_OLD_GAMES => gog_sales.append(&mut sales),
+                    GameStore::MICROSOFT_STORE_PC => microsoft_store_sales.append(&mut sales),
+                }
+                errors.into_iter().for_each(|err_msg| {
+                    store_errs.push(format!(
+                        "{} game search failed: {}",
+                        game_store.get_name(),
+                        err_msg
+                    ))
+                });
+            }
             Ok(StorePriceResult::Error(e)) => {
                 store_errs.push(format!(
                     "{} game search failed: {}",

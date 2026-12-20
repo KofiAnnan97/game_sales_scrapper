@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::app::constants::{IMAGE_FROM_URL_TIMEOUT, NO_IMAGE};
-use crate::app::enums::Error;
+use crate::app::types::Error;
 
 pub fn open_file(
     window: &dyn Window,

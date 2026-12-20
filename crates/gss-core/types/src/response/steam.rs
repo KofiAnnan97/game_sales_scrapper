@@ -60,7 +60,7 @@ pub enum Requirements {
     Map(HashMap<String, String>),
 }
 
-#[derive(Deserialize, Serialize, Debug)]
+#[derive(Deserialize, Serialize, Debug, Default)]
 pub struct AppPrices {
     #[serde(flatten, skip_serializing_if = "HashMap::is_empty", default)]
     pub prices: HashMap<String, ResponseData>,

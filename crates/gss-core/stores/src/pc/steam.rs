@@ -1,7 +1,6 @@
 use regex::Regex;
-use serde::Deserialize;
 use serde_json::{self, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::read_to_string;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -22,8 +21,8 @@ use errors::input::FileOperationError;
 use files::general;
 use properties;
 use types::internal::data::SaleInfo;
-use types::internal::store::DEFAULT_CONCURRENCY_LIMIT;
-use types::response::steam::{App, AppDetails, AppPrices, PriceOverview};
+use types::internal::store::{DEFAULT_CONCURRENCY_LIMIT, GameStore};
+use types::response::steam::{App, AppDetails, AppPrices, PriceOverview, ResponseData};
 
 #[allow(dead_code)]
 #[derive(Copy, Clone, PartialEq, Debug)]
@@ -31,6 +30,12 @@ enum SearchPattern {
     Exact,
     FuzzyLevenshtein,
     FuzzySmithWatrerman,
+}
+
+#[derive(Debug, Default)]
+pub struct BulkSearchResult {
+    pub sales_info: Vec<SaleInfo>,
+    pub errors: Vec<String>,
 }
 
 // #[automock]
@@ -45,7 +50,7 @@ pub trait SteamApi {
         &self,
         app_ids: &[u32],
         desired_prices: &HashMap<String, f64>,
-    ) -> Result<Vec<SaleInfo>, ApiError>;
+    ) -> Result<BulkSearchResult, ApiError>;
 }
 
 pub struct SteamClient<'a> {
@@ -303,34 +308,56 @@ impl<'a> SteamApi for SteamClient<'a> {
         &self,
         app_ids: &[u32],
         desired_prices: &HashMap<String, f64>,
-    ) -> Result<Vec<SaleInfo>, ApiError> {
-        let mut sales_info: Vec<SaleInfo> = Vec::new();
+    ) -> Result<BulkSearchResult, ApiError> {
+        let mut bulk_result = BulkSearchResult::default();
         match get_bulk_prices(app_ids, self.http_client).await {
-            Ok(app_prices) => {
+            Ok((app_prices, bulk_errs)) => {
+                bulk_result.errors.extend(bulk_errs);
                 for (app_id, response) in app_prices.prices {
-                    let id = app_id.parse::<u32>().map_err(|e| {
-                        ApiError::Message(format!("Steam game id could not be parsed. {}", e))
-                    })?;
-                    if let Some(po) = response.data.price_overview
-                        && let Some(price) = desired_prices.get(&app_id)
-                        && *price >= po.final_price / 100.0
-                        && let Ok(app_details) = get_game_data(id, false, self.http_client).await
-                        && let Some(data) = app_details.app_data
-                    {
-                        sales_info.push(SaleInfo {
-                            icon_link: data.header_image,
-                            title: data.name,
-                            original_price: po.initial / 100.0,
-                            current_price: po.final_price / 100.0,
-                            discount_percentage: format!("{}", po.discount_percent),
-                            store_page_link: format!("{}{}", STORE_PAGE_URL, app_id),
-                        });
+                    match app_id.parse::<u32>() {
+                        Ok(id) => match response.data.price_overview {
+                            Some(po) => {
+                                if let Some(price) = desired_prices.get(&app_id)
+                                    && *price >= po.final_price / 100.0
+                                {
+                                    if let Ok(app_details) =
+                                        get_game_data(id, false, self.http_client).await
+                                        && let Some(data) = app_details.app_data
+                                    {
+                                        bulk_result.sales_info.push(SaleInfo {
+                                            icon_link: data.header_image,
+                                            title: data.name,
+                                            original_price: po.initial / 100.0,
+                                            current_price: po.final_price / 100.0,
+                                            discount_percentage: format!("{}", po.discount_percent),
+                                            store_page_link: format!(
+                                                "{}{}",
+                                                STORE_PAGE_URL, app_id
+                                            ),
+                                        });
+                                    } else {
+                                        bulk_result.errors.push(format!(
+                                            "Could not be retrieved info for steam id {}",
+                                            app_id
+                                        ));
+                                    }
+                                }
+                            }
+                            None => bulk_result.errors.push(format!(
+                                "Could not find pricing info for {} on {}",
+                                app_id,
+                                GameStore::STEAM.get_name()
+                            )),
+                        },
+                        Err(e) => bulk_result
+                            .errors
+                            .push(format!("Steam game id could not be parsed. {}", e)),
                     }
                 }
             }
             Err(e) => return Err(e),
         }
-        Ok(sales_info)
+        Ok(bulk_result)
     }
 }
 
@@ -542,7 +569,10 @@ async fn get_game_data(
     }
 }
 
-async fn get_bulk_prices(app_ids: &[u32], client: &reqwest::Client) -> Result<AppPrices, ApiError> {
+async fn get_bulk_prices(
+    app_ids: &[u32],
+    client: &reqwest::Client,
+) -> Result<(AppPrices, Vec<String>), ApiError> {
     let app_ids_str = app_ids
         .iter()
         .map(|id| id.to_string())
@@ -563,8 +593,35 @@ async fn get_bulk_prices(app_ids: &[u32], client: &reqwest::Client) -> Result<Ap
         .await?;
 
     let body: Value = serde_json::from_str(&resp)?;
-    let app_prices: AppPrices = AppPrices::deserialize(&body)?;
-    Ok(app_prices)
+    let prices = body.as_object().ok_or_else(|| {
+        ApiError::Message("Steam bulk price response was not a JSON object.".into())
+    })?;
+    let mut app_prices: AppPrices = AppPrices::default();
+    let mut errors: Vec<String> = Vec::new();
+    let mut remaining_app_ids: HashSet<String> = app_ids.iter().map(|id| id.to_string()).collect();
+    for (app_id, data) in prices {
+        remaining_app_ids.remove(app_id);
+        match serde_json::from_value::<ResponseData>(data.clone()) {
+            Ok(response_data) => {
+                app_prices.prices.insert(app_id.clone(), response_data);
+            }
+            Err(_) => {
+                errors.push(format!(
+                    "Data could not be parsed for Steam app id {}",
+                    app_id
+                ));
+            }
+        };
+    }
+    if !remaining_app_ids.is_empty() {
+        for app_id in remaining_app_ids {
+            errors.push(format!(
+                "Steam did not return data for the following app id: {}",
+                app_id
+            ));
+        }
+    }
+    Ok((app_prices, errors))
 }
 
 pub async fn get_price(app_id: u32, client: &reqwest::Client) -> Result<PriceOverview, ApiError> {
@@ -599,7 +656,7 @@ pub async fn get_bulk_filtered_price_details(
     app_ids: &[u32],
     desired_prices: &HashMap<String, f64>,
     client: &reqwest::Client,
-) -> Result<Vec<SaleInfo>, ApiError> {
+) -> Result<BulkSearchResult, ApiError> {
     SteamClient::new(client)
         .get_bulk_filtered_price_details(app_ids, desired_prices)
         .await

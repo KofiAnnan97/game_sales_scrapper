@@ -9,6 +9,7 @@ use stores::pc::{gog, microsoft_store, steam};
 use stores::search::provider::{SearchError, SearchProvider};
 use types::internal::{data::SaleInfo, store::GameStore};
 
+use crate::app::types::StoreFailures;
 use crate::utils::file_utils::load_url_image_with_fallback;
 
 pub static SALES_FAILURE_SEPARATOR: &str = "; ";
@@ -56,13 +57,6 @@ impl SalesCache {
         self.comparisons.clear();
         self.by_store.clear();
     }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct StoreFailures {
-    pub store_call: usize,
-    pub semaphore: usize,
-    pub task: usize,
 }
 
 #[derive(Debug, Clone, Default)]

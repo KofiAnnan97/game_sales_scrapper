@@ -9,7 +9,7 @@ static TMP_DIR_TITLE: &str = "settings";
 
 #[test]
 fn get_available_stores() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties()
         .expect("Could not load properties for the available-stores test.");
@@ -31,12 +31,12 @@ fn get_available_stores() {
         available_stores
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn get_proper_store_name() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the store-name test.");
 
@@ -55,12 +55,12 @@ fn get_proper_store_name() {
         "Microsoft Store (PC)", store_name
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn get_selected_stores() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the selected-stores test.");
 
@@ -93,7 +93,7 @@ fn get_selected_stores() {
         GameStore::MICROSOFT_STORE_PC
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn get_alias_state() {
 
 #[test]
 fn update_selected_stores() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the selected-stores test.");
 
@@ -174,12 +174,12 @@ fn update_selected_stores() {
         );
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_alias_state() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the alias-state test.");
 
@@ -211,5 +211,5 @@ fn update_alias_state() {
         }
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }

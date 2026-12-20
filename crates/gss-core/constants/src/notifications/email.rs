@@ -1,5 +1,9 @@
-pub const ALLOWED_STORE_DOMAINS: &[&str] =
-    &["store.steampowered.com", "www.gog.com", "www.xbox.com"];
+pub const ALLOWED_STORE_DOMAINS: &[&str] = &[
+    "store.steampowered.com",
+    "www.gog.com",
+    "xbox.com",
+    "www.xbox.com",
+];
 
 pub const ALLOWED_IMAGE_DOMAINS: &[&str] = &[
     "shared.akamai.steamstatic.com",

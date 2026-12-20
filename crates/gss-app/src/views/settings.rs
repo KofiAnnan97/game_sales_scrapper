@@ -9,8 +9,9 @@ use types::internal::store::GameStore;
 use crate::app::constants::LOADING_FRAMES_SIZE;
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
-use crate::components::custom_styles::{self as cs, backdrop, highlight_on_click_style};
-use crate::components::custom_widgets::{message_dialog, text_loading_indicator};
+use crate::app::types::DialogType;
+use crate::components::custom_styles as cs;
+use crate::components::custom_widgets as cw;
 use crate::utils::log_utils::LogLevel;
 use crate::views::logs::LoggingMessage;
 
@@ -40,7 +41,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             button(text(format!("{}Steam", " ".repeat(8))))
                 .on_press(MainMessage::PageSelected(Page::Stores(GameStore::STEAM)).into())
                 .width(Length::Fill)
-                .style(|theme, status| highlight_on_click_style(
+                .style(|theme, status| cs::highlight_on_click_style(
                     theme,
                     status,
                     app.settings_page == Page::Stores(GameStore::STEAM)
@@ -52,7 +53,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         button(text("General"))
             .on_press(MainMessage::PageSelected(Page::General).into())
             .width(Length::Fill)
-            .style(|theme, status| highlight_on_click_style(
+            .style(|theme, status| cs::highlight_on_click_style(
                 theme,
                 status,
                 app.settings_page == Page::General
@@ -60,7 +61,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         button(text("Email"))
             .on_press(MainMessage::PageSelected(Page::Email).into())
             .width(Length::Fill)
-            .style(|theme, status| highlight_on_click_style(
+            .style(|theme, status| cs::highlight_on_click_style(
                 theme,
                 status,
                 app.settings_page == Page::Email
@@ -68,7 +69,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         button(text("Logging"))
             .on_press(MainMessage::PageSelected(Page::Logging).into())
             .width(Length::Fill)
-            .style(|theme, status| highlight_on_click_style(
+            .style(|theme, status| cs::highlight_on_click_style(
                 theme,
                 status,
                 app.settings_page == Page::Logging
@@ -76,7 +77,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         // button(text("Customize"))
         //     .on_press(MainMessage::PageSelected(Page::Customize).into())
         //     .width(Length::Fill)
-        //     .style(|theme, status| highlight_on_click_style(theme, status, app.settings_page == Page::Customize)),
+        //     .style(|theme, status| cs::highlight_on_click_style(theme, status, app.settings_page == Page::Customize)),
         stores_subsection,
     ]
     .spacing(8)
@@ -106,19 +107,31 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     let content = column![body,].width(Length::Fill).height(Length::Fill);
 
-    if app.show_dialog {
-        stack![
+    match app.dialog_type {
+        DialogType::None => content.into(),
+        DialogType::Message => stack![
             content,
-            backdrop(MainMessage::HideDialog.into()),
-            center(message_dialog(
-                "INFO",
-                "Settings were saved successfully.",
+            cs::backdrop(MainMessage::HideDialog.into()),
+            center(cw::message_dialog(
+                &app.message_status,
+                &app.message_details,
                 MainMessage::CloseSettings.into()
             ))
         ]
-        .into()
-    } else {
-        content.into()
+        .into(),
+        DialogType::Option => stack![
+            content,
+            cs::backdrop(MainMessage::HideDialog.into()),
+            center(cw::option_dialog(
+                &app.message_status,
+                &app.message_details,
+                "Continue",
+                MainMessage::HideDialog.into(),
+                "Close Settings",
+                MainMessage::CloseSettings.into()
+            ))
+        ]
+        .into(),
     }
 }
 
@@ -334,7 +347,7 @@ fn logging_settings(app: &App) -> Element<'_, Message> {
 }
 
 fn steam_settings(app: &App) -> Element<'_, Message> {
-    let cache_loading = text_loading_indicator(
+    let cache_loading = cw::text_loading_indicator(
         "Retrieve games to cache",
         app.caching_loading_frame,
         LOADING_FRAMES_SIZE,

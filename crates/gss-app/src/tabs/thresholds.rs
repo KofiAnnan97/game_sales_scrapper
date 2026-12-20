@@ -3,9 +3,9 @@ use iced::{Element, Length};
 
 use constants::icons::{CHECK_MARK, DOWN_ARROW, FLOPPY_DISK, TRASH_BIN, UP_ARROW};
 
-use crate::app::enums::{SortColumn, SortOrder};
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
+use crate::app::types::{SortColumn, SortOrder};
 
 pub fn thresholds_tab(app: &App) -> Element<'_, Message> {
     let ignore_case_query = app.search_query.to_lowercase();
