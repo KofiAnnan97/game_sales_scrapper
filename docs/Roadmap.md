@@ -17,15 +17,13 @@
     - [X] Add message dialog for failed storefront calls
     - [X] Add feedback message to Prune all logs button in Settings
   - Command Line
-    - [ ] When getting sales a failed batch loses the entire batch’s results (it should only fail what couldn't be retrieved 
-    unless the initial call fails)
+    - [X] When getting Steam sales a failed batch loses the entire batch’s results (if the initial call succeeds it should only fail what couldn't be retrieved)
 - Testing:
   - [ ] Update each test to do clean up before execution. If one test fails that temp environment might cause other tests to fail.
  
 ### Backlog
 - Features/Updates
-  - General
-    
+  - General 
     - Determine if defaulting the path should be in getters for project and test path if properties and dot env file have an invalid/empty path
     - Store decrypt key using OS specific credential solution
     - Reduce duplicate code between the app and cli

@@ -9,8 +9,8 @@ use stores::pc::{gog, microsoft_store, steam};
 use stores::search::provider::{SearchError, SearchProvider};
 use types::internal::{data::SaleInfo, store::GameStore};
 
-use crate::utils::file_utils::load_url_image_with_fallback;
 use crate::app::types::StoreFailures;
+use crate::utils::file_utils::load_url_image_with_fallback;
 
 pub static SALES_FAILURE_SEPARATOR: &str = "; ";
 

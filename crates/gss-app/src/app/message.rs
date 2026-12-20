@@ -4,10 +4,7 @@ use iced::window;
 
 use crate::{
     app::types::*,
-    utils::{
-        log_utils::LogLevel, 
-        search_utils::SearchFetchResult
-    },
+    utils::{log_utils::LogLevel, search_utils::SearchFetchResult},
     views::{
         logs::{LoggingMessage, Screen},
         preview::PreviewMessage,

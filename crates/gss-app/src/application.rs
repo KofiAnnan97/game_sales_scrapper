@@ -13,9 +13,9 @@ use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::{DEFAULT_CONCURRENCY_LIMIT, GameStore};
 
 use crate::app::constants::{LOADING_FRAMES_SIZE, SKIP_STORE_SELECTION};
-use crate::app::types::{DialogType, SortColumn, SortOrder, Tab, View};
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
+use crate::app::types::{DialogType, SortColumn, SortOrder, Tab, View};
 use crate::app::view::view as main_view;
 use crate::tabs::thresholds as thrshlds_view;
 use crate::utils::actions_utils::{send_sales_email, update_cache};
@@ -509,8 +509,14 @@ impl App {
                         );
                         if !result.errors.is_empty() {
                             let err_msg = result.errors.join(", ");
-                            self.logger.error(Screen::Search, &format!("The following errors occurred during {} search:  {}", game_store.get_name(), err_msg));
-                            
+                            self.logger.error(
+                                Screen::Search,
+                                &format!(
+                                    "The following errors occurred during {} search:  {}",
+                                    game_store.get_name(),
+                                    err_msg
+                                ),
+                            );
                         }
                     }
                     Err(err_msg) => {
@@ -549,10 +555,12 @@ impl App {
                     self.current_store_search_idx += 1;
                     let (game_store, _) =
                         &self.search_results_by_store[self.current_store_search_idx];
-                //     if results.is_empty() {
-                //         let query = self.search_query.clone();
-                        self.logger
-                            .info(Screen::Search, &format!("Searching {}", game_store.get_name()));
+                    //     if results.is_empty() {
+                    //         let query = self.search_query.clone();
+                    self.logger.info(
+                        Screen::Search,
+                        &format!("Searching {}", game_store.get_name()),
+                    );
                 //         let game_store_clone = *game_store;
                 //         let provider = Arc::new(self.search_provider.clone());
                 //         return Task::perform(

@@ -5,10 +5,10 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length};
 
-use crate::app::types::DialogType;
 use crate::app::message::MainMessage;
 use crate::app::message::Message;
 use crate::app::state::App;
+use crate::app::types::DialogType;
 use crate::components::{custom_styles as cs, custom_widgets as cw};
 use crate::views::logs::LoggingMessage;
 

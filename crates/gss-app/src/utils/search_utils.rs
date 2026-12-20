@@ -1,10 +1,10 @@
-use std::sync::Arc;
 use futures::StreamExt;
+use std::sync::Arc;
 
-use stores::pc::{gog, microsoft_store, steam};
-use stores::search::provider::{SearchProvider, SearchError};
-use types::internal::store::{DEFAULT_CONCURRENCY_LIMIT, GameStore};
 use errors::api::ApiError;
+use stores::pc::{gog, microsoft_store, steam};
+use stores::search::provider::{SearchError, SearchProvider};
+use types::internal::store::{DEFAULT_CONCURRENCY_LIMIT, GameStore};
 
 use crate::app::constants::MAX_RESULTS;
 use crate::app::types::{StoreFailures, StoreSearchResult};
@@ -16,7 +16,7 @@ pub struct SearchFetchResult {
     pub store_searches: Vec<StoreSearchResult>,
     pub failures: StoreFailures,
     pub errors: Vec<String>,
-    pub attempted_lookups: usize
+    pub attempted_lookups: usize,
 }
 
 pub async fn perform_store_search(
@@ -91,7 +91,6 @@ pub async fn perform_store_search(
     }
 }
 
-
 pub async fn perform_store_search_v2(
     query: String,
     game_store: GameStore,
@@ -135,21 +134,28 @@ pub async fn perform_store_search_v2(
                     .buffered(DEFAULT_CONCURRENCY_LIMIT)
                     .collect::<Vec<_>>()
                     .await;
-                for(title, check_result) in checks {
+                for (title, check_result) in checks {
                     match check_result {
-                        Ok(app) => search_results.push(StoreSearchResult::Steam { title, steam_id: app.app_id }),
+                        Ok(app) => search_results.push(StoreSearchResult::Steam {
+                            title,
+                            steam_id: app.app_id,
+                        }),
                         Err(SearchError::SemaphoreError(e)) => {
                             fetch_result.failures.semaphore += 1;
                             fetch_result.errors.push(format!(
                                 "{} search capacity failure while checking {}: {}",
-                                GameStore::STEAM.get_name(), title, e
+                                GameStore::STEAM.get_name(),
+                                title,
+                                e
                             ));
                         }
                         Err(SearchError::StoreError(e)) => {
                             fetch_result.failures.store_call += 1;
                             fetch_result.errors.push(format!(
                                 "Unable to check {} game {}: {}",
-                                GameStore::STEAM.get_name(), title, e
+                                GameStore::STEAM.get_name(),
+                                title,
+                                e
                             ));
                         }
                     }
@@ -239,28 +245,38 @@ pub async fn perform_store_search_v2(
     {
         match result {
             Ok(Ok(store_result)) => {
-                fetch_result.store_searches.extend(store_result.store_searches);
+                fetch_result
+                    .store_searches
+                    .extend(store_result.store_searches);
                 fetch_result.errors.extend(store_result.errors);
                 fetch_result.failures.store_call += store_result.failures.store_call;
                 fetch_result.failures.semaphore += store_result.failures.semaphore;
-                fetch_result.failures.task +=store_result.failures.task;
-            },
-            Ok(Err(failure)) => {
-                match  failure {
-                    SearchError::SemaphoreError(e) => {
-                        fetch_result.failures.semaphore += 1;
-                        fetch_result.errors.push(format!("{} search capacity failure: {}", store.get_name(), e))
-                    },
-                    SearchError::StoreError(e) => {
-                        fetch_result.failures.store_call += 1;
-                        fetch_result.errors.push(format!("Unable to search games from {}: {}", store.get_name(), e))
-                    },
+                fetch_result.failures.task += store_result.failures.task;
+            }
+            Ok(Err(failure)) => match failure {
+                SearchError::SemaphoreError(e) => {
+                    fetch_result.failures.semaphore += 1;
+                    fetch_result.errors.push(format!(
+                        "{} search capacity failure: {}",
+                        store.get_name(),
+                        e
+                    ))
+                }
+                SearchError::StoreError(e) => {
+                    fetch_result.failures.store_call += 1;
+                    fetch_result.errors.push(format!(
+                        "Unable to search games from {}: {}",
+                        store.get_name(),
+                        e
+                    ))
                 }
             },
             Err(e) => {
                 fetch_result.failures.task += 1;
-                fetch_result.errors.push(format!("{} lookup task failed: {}", store.get_name(), e));
-            },
+                fetch_result
+                    .errors
+                    .push(format!("{} lookup task failed: {}", store.get_name(), e));
+            }
         }
     }
     Ok(fetch_result)

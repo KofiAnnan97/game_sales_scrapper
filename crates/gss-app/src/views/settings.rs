@@ -7,9 +7,9 @@ use iced::{Element, Length};
 use types::internal::store::GameStore;
 
 use crate::app::constants::LOADING_FRAMES_SIZE;
-use crate::app::types::DialogType;
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
+use crate::app::types::DialogType;
 use crate::components::custom_styles as cs;
 use crate::components::custom_widgets as cw;
 use crate::utils::log_utils::LogLevel;
