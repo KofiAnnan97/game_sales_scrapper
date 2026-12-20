@@ -3,8 +3,11 @@ use std::{path::PathBuf, sync::Arc};
 use iced::window;
 
 use crate::{
-    app::enums::*,
-    utils::log_utils::LogLevel,
+    app::types::*,
+    utils::{
+        log_utils::LogLevel, 
+        search_utils::SearchFetchResult
+    },
     views::{
         logs::{LoggingMessage, Screen},
         preview::PreviewMessage,
@@ -45,7 +48,7 @@ pub enum MainMessage {
     OpenCsv,
     CsvOpened(Result<(PathBuf, Arc<String>), Error>),
     ExecuteBulkInsert,
-    StoreSearchCompleted(GameStore, Result<Vec<StoreSearchResult>, String>),
+    StoreSearchCompleted(GameStore, Result<SearchFetchResult, String>),
     SearchReset,
     NextStore,
     PreviousStore,

@@ -5,7 +5,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length};
 
-use crate::app::enums::DialogType;
+use crate::app::types::DialogType;
 use crate::app::message::MainMessage;
 use crate::app::message::Message;
 use crate::app::state::App;

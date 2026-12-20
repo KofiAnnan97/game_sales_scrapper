@@ -14,7 +14,7 @@
     - [ ] Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
   - Application
     - [X] Add message dialog for failure for updating cache (Steam settings)
-    - [ ] Add message dialog for failed storefront calls
+    - [X] Add message dialog for failed storefront calls
     - [X] Add feedback message to Prune all logs button in Settings
   - Command Line
     - [ ] When getting sales a failed batch loses the entire batch’s results (it should only fail what couldn't be retrieved 
@@ -25,14 +25,18 @@
 ### Backlog
 - Features/Updates
   - General
-    - Retrieve pricing data from Steam bundles 
-    - Retrieve pricing data from game editions on GOG
+    
     - Determine if defaulting the path should be in getters for project and test path if properties and dot env file have an invalid/empty path
     - Store decrypt key using OS specific credential solution
     - Reduce duplicate code between the app and cli
-    - Add the option to send emails through AWS SES
     - Add rate limiting to search provider
-    - Set up Humble Bundle Storefront & test
+    - Retrieve pricing data from
+      - Steam bundles 
+      - Game editions on GOG
+    - Add the option to send emails through AWS SES
+    - Implement game store front
+      - Humble Bundle
+      - Epic Game Store 
   - Application  
     - New Features (for release 0.4.0)
       - Add automated pruning through a scheduler (Logging Settings)

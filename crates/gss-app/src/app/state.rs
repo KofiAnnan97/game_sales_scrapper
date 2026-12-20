@@ -8,7 +8,7 @@ use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::GameStore;
 
 use crate::app::constants::FALLBACK_LOG;
-use crate::app::enums::*;
+use crate::app::types::*;
 use crate::utils::log_utils::{Logger, new_log};
 use crate::views::logs::LoggingView;
 use crate::views::preview::PreviewView;
@@ -45,6 +45,7 @@ pub struct App {
     pub add_alias: String,
     pub add_price: String,
     pub search_results_by_store: Vec<(GameStore, Vec<StoreSearchResult>)>,
+    pub search_failures: HashMap<GameStore, StoreFailures>,
     pub current_store_search_idx: usize,
     pub selected_results_by_store: HashMap<GameStore, Option<usize>>,
     pub is_search_in_progress: bool,

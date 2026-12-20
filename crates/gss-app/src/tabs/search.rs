@@ -35,7 +35,6 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
         && let Ok(does_exist) = thresholds::does_alias_exist(&app.add_alias)
         && does_exist
     {
-        //app.log_batch.push_str(&log_utils::message_builder("L", log_utils::LogLevel::WARN));
         column![text(format!(
             "The alias \'{}\' is already is use. Please enable alias reuse in Settings to use this alias again.",
             app.add_alias

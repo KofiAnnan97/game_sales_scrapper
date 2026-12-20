@@ -1,8 +1,5 @@
 use std::io;
 
-pub static INFO_DIALOG: &str = "INFO";
-pub static ERROR_DIALOG: &str = "ERROR";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tab {
     Search,
@@ -15,13 +12,6 @@ pub enum View {
     Settings,
     Preview,
     Logs,
-}
-
-#[derive(Debug, Clone)]
-pub enum StoreSearchResult {
-    Steam { title: String, steam_id: u32 },
-    Gog { title: String, gog_id: u32 },
-    Microsoft { title: String, ms_id: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +45,13 @@ pub enum DialogType {
     Option,
 }
 
+#[derive(Debug, Clone)]
+pub enum StoreSearchResult {
+    Steam { title: String, steam_id: u32 },
+    Gog { title: String, gog_id: u32 },
+    Microsoft { title: String, ms_id: String },
+}
+
 impl StoreSearchResult {
     pub fn title(&self) -> &str {
         match self {
@@ -80,4 +77,11 @@ impl Tab {
             Tab::Thresholds => "Thresholds",
         }
     }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StoreFailures {
+    pub store_call: usize,
+    pub semaphore: usize,
+    pub task: usize,
 }

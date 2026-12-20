@@ -13,7 +13,7 @@ use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::{DEFAULT_CONCURRENCY_LIMIT, GameStore};
 
 use crate::app::constants::{LOADING_FRAMES_SIZE, SKIP_STORE_SELECTION};
-use crate::app::enums::{DialogType, SortColumn, SortOrder, Tab, View};
+use crate::app::types::{DialogType, SortColumn, SortOrder, Tab, View};
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
 use crate::app::view::view as main_view;
@@ -21,7 +21,7 @@ use crate::tabs::thresholds as thrshlds_view;
 use crate::utils::actions_utils::{send_sales_email, update_cache};
 use crate::utils::file_utils::open_file;
 use crate::utils::log_utils::{LogLevel, Logger};
-use crate::utils::search_utils::perform_store_search;
+use crate::utils::search_utils::perform_store_search_v2;
 use crate::views::logs::Screen;
 use crate::views::logs::{LoggingMessage, LoggingView};
 use crate::views::preview::{PreviewMessage, PreviewView};
@@ -75,6 +75,7 @@ impl App {
             add_alias: String::new(),
             add_price: String::new(),
             search_results_by_store: Vec::new(),
+            search_failures: HashMap::new(),
             current_store_search_idx: 0,
             selected_results_by_store: HashMap::new(),
             is_search_in_progress: false,
@@ -492,28 +493,28 @@ impl App {
                 Task::none()
             }
             MainMessage::StoreSearchCompleted(game_store, result) => {
-                if let Some(entry) = self
-                    .search_results_by_store
-                    .iter_mut()
-                    .find(|(id, _)| id == &game_store)
-                {
-                    match result {
-                        Ok(list) => {
-                            entry.1 = list;
-                            self.logger.info(
-                                Screen::Search,
-                                &format!("Search completed for {}", game_store.get_name()),
-                            );
+                match result {
+                    Ok(result) => {
+                        if let Some((_, store_results)) = self
+                            .search_results_by_store
+                            .iter_mut()
+                            .find(|(store, _)| *store == game_store)
+                        {
+                            *store_results = result.store_searches;
+                            self.search_failures.insert(game_store, result.failures);
                         }
-                        Err(e) => {
-                            let err_msg =
-                                format!("Search failed for {}: {:?}", game_store.get_name(), e);
-                            self.logger.error(Screen::Search, &err_msg);
-                            self.dialog_type = DialogType::Message;
-                            self.message_status = LogLevel::ERROR.to_string();
-                            self.message_details = err_msg;
-                            self.show_dialog = true;
+                        self.logger.info(
+                            Screen::Search,
+                            &format!("Search completed for {}", game_store.get_name()),
+                        );
+                        if !result.errors.is_empty() {
+                            let err_msg = result.errors.join(", ");
+                            self.logger.error(Screen::Search, &format!("The following errors occurred during {} search:  {}", game_store.get_name(), err_msg));
+                            
                         }
+                    }
+                    Err(err_msg) => {
+                        self.logger.error(Screen::Search, &err_msg);
                     }
                 }
                 if self.pending_searches > 0 {
@@ -522,6 +523,13 @@ impl App {
                 if self.pending_searches == 0 {
                     self.is_search_in_progress = false;
                     self.search_loading_frame = 0;
+
+                    if let Some(summary) = self.get_search_summary() {
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
+                        self.message_details = summary;
+                        self.show_dialog = true;
+                    }
                 }
                 Task::none()
             }
@@ -539,23 +547,23 @@ impl App {
             MainMessage::NextStore => {
                 if self.current_store_search_idx < self.search_results_by_store.len() - 1 {
                     self.current_store_search_idx += 1;
-                    let (game_store, results) =
+                    let (game_store, _) =
                         &self.search_results_by_store[self.current_store_search_idx];
-                    if results.is_empty() {
-                        let query = self.search_query.clone();
+                //     if results.is_empty() {
+                //         let query = self.search_query.clone();
                         self.logger
-                            .info(Screen::Search, &format!("Search {}", game_store.get_name()));
-                        let game_store_clone = *game_store;
-                        let provider = Arc::new(self.search_provider.clone());
-                        return Task::perform(
-                            async move {
-                                perform_store_search(query, game_store_clone, &provider).await
-                            },
-                            move |result| {
-                                MainMessage::StoreSearchCompleted(game_store_clone, result).into()
-                            },
-                        );
-                    }
+                            .info(Screen::Search, &format!("Searching {}", game_store.get_name()));
+                //         let game_store_clone = *game_store;
+                //         let provider = Arc::new(self.search_provider.clone());
+                //         return Task::perform(
+                //             async move {
+                //                 perform_store_search_v2(query, game_store_clone, &provider).await
+                //             },
+                //             move |result| {
+                //                 MainMessage::StoreSearchCompleted(game_store_clone, result).into()
+                //             },
+                //         );
+                //     }
                 } else {
                     self.logger.info(Screen::Search, "Reached last store.");
                 }
@@ -1157,6 +1165,37 @@ impl App {
         self.message_details.clear();
     }
 
+    pub fn get_search_summary(&self) -> Option<String> {
+        if self.search_failures.is_empty() {
+            None
+        } else {
+            let mut summary = String::new();
+            for (games_store, failures) in self.search_failures.iter() {
+                let total = failures.store_call + failures.semaphore + failures.task;
+                if total > 0 {
+                    let mut causes = format!(
+                        "{} store call(s), {} search capacity",
+                        failures.store_call, failures.semaphore
+                    );
+                    if failures.task > 0 {
+                        causes.push_str(&format!(", {} task", failures.task));
+                    }
+                    summary.push_str(&format!(
+                        "{} search failed: ({})\n",
+                        games_store.get_name(),
+                        causes
+                    ));
+                }
+            }
+
+            if summary.is_empty() {
+                None
+            } else {
+                Some(summary)
+            }
+        }
+    }
+
     pub fn insert_threshold(
         thresholds_list: &mut Vec<GameThreshold>,
         title: &str,
@@ -1201,6 +1240,7 @@ impl App {
 
         self.search_query = query;
         self.search_results_by_store.clear();
+        self.search_failures.clear();
         self.current_store_search_idx = 0;
 
         for store_id in self.selected_stores.iter() {
@@ -1234,7 +1274,7 @@ impl App {
                 let store_id = *store_id;
                 let provider = Arc::new(self.search_provider.clone());
                 Task::perform(
-                    async move { perform_store_search(query, store_id, &provider).await },
+                    async move { perform_store_search_v2(query, store_id, &provider).await },
                     move |result| MainMessage::StoreSearchCompleted(store_id, result).into(),
                 )
             })

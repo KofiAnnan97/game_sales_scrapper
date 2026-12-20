@@ -1,10 +1,10 @@
 use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::GameStore;
 
-use gss_app::app::enums::{SortColumn, SortOrder, StoreSearchResult, Tab, View};
+use gss_app::app::types::{SortColumn, SortOrder, StoreSearchResult, Tab, View, StoreFailures};
 use gss_app::app::message::MainMessage;
 use gss_app::app::state::App;
-use gss_app::utils::pricing_utils::{SalesFetchResult, StoreFailures};
+use gss_app::utils::pricing_utils::{SalesFetchResult};
 use gss_app::views::logs::PruneResult;
 use gss_app::views::preview::PreviewMessage;
 use gss_app::views::settings::Page;

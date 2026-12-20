@@ -3,7 +3,7 @@ use iced::{Element, Length};
 
 use constants::icons::{CHECK_MARK, DOWN_ARROW, FLOPPY_DISK, TRASH_BIN, UP_ARROW};
 
-use crate::app::enums::{SortColumn, SortOrder};
+use crate::app::types::{SortColumn, SortOrder};
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
 
