@@ -4,8 +4,8 @@
 - Features/Updates
   - General
     - [ ] Add a cacheless alternative to Steam search (use concurrency to check mutliple chunks of requests at once)
-    - [ ] Implement remove alias functionality (use to exist in the update alias logic)
-    - [ ] Add cargo deny to audit workflow
+    - [X] Add cargo deny to audit workflow
+    - [ ] ~~ Implement remove alias functionality (use to exist in the update alias logic)~~
   - Application
     - [X] For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
     - [ ] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
