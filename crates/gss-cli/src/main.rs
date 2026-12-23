@@ -14,8 +14,8 @@ use constants::operations::properties::{
 use constants::operations::settings::ALLOW_ALIAS_REUSE_AFTER_CREATION;
 use files::csv;
 use gss_cli::{
-    check_prices, gog_insert_sequence, microsoft_store_insert_sequence, print_test_flag,
-    print_title, steam_insert_sequence, storefront_check,
+    check_prices, get_steam_search_type, gog_insert_sequence, microsoft_store_insert_sequence,
+    print_test_flag, print_title, steam_insert_sequence, storefront_check,
 };
 use notifications::email;
 use operations::{inputs, settings, thresholds};
@@ -630,8 +630,14 @@ async fn main() {
                 if !has_errors {
                     for store in selected_stores.iter() {
                         if store == &GameStore::STEAM {
-                            match steam_insert_sequence(&alias, &title, price, &search_provider)
-                                .await
+                            match steam_insert_sequence(
+                                &alias,
+                                &title,
+                                price,
+                                &search_provider,
+                                get_steam_search_type(),
+                            )
+                            .await
                             {
                                 Ok(title) => {
                                     println!("Successfully added Steam game: \"{}\".", title)
@@ -720,8 +726,14 @@ async fn main() {
                         };
                     for store in selected_stores.iter() {
                         if store == &GameStore::STEAM {
-                            match steam_insert_sequence(&alias, title, price, &search_provider)
-                                .await
+                            match steam_insert_sequence(
+                                &alias,
+                                title,
+                                price,
+                                &search_provider,
+                                get_steam_search_type(),
+                            )
+                            .await
                             {
                                 Ok(title) => {
                                     println!("Successfully added Steam game: \"{}\".", title)

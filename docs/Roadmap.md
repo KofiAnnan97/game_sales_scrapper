@@ -3,7 +3,7 @@
 ### Release 0.3.3 Beta
 - Features/Updates
   - General
-    - [ ] Add a cacheless alternative to Steam search (use concurrency to check mutliple chunks of requests at once)
+    - [X] Add a cacheless alternative to Steam search (use concurrency to check mutliple chunks of requests at once)
     - [X] Add cargo deny to audit workflow
     - [ ] ~~ Implement remove alias functionality (use to exist in the update alias logic)~~
   - Application

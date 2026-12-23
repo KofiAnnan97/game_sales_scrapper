@@ -38,12 +38,19 @@ pub struct BulkSearchResult {
     pub errors: Vec<String>,
 }
 
+pub enum SteamSearchType {
+    CACHED,
+    CACHELESS,
+}
+
 // #[automock]
 #[async_trait]
 pub trait SteamApi {
     async fn search_game(&self, keyphrase: &str) -> Result<String, ApiError>;
     async fn search_by_keyphrase(&self, keyphrase: &str) -> Result<Vec<String>, ApiError>;
+    async fn search_by_keyphrase_cacheless(&self, keyphrase: &str) -> Result<Vec<App>, ApiError>;
     async fn check_game(&self, name: &str) -> Result<App, ApiError>;
+    async fn check_game_cacheless(&self, app: &App) -> Result<bool, ApiError>;
     async fn get_price(&self, app_id: u32) -> Result<PriceOverview, ApiError>;
     async fn get_price_details(&self, app_id: u32) -> Result<SaleInfo, ApiError>;
     async fn get_bulk_filtered_price_details(
@@ -81,7 +88,7 @@ impl<'a> SteamApi for SteamClient<'a> {
                         .read_line(&mut input)
                         .map_err(|e| ApiError::Message(e.to_string()))?;
                     if input.trim() == "q" {
-                        eprintln!("Request terminated.");
+                        return Err(ApiError::Message("Request terminated.".into()));
                     } else {
                         match input.trim().parse::<usize>() {
                             Ok(idx) => {
@@ -89,23 +96,28 @@ impl<'a> SteamApi for SteamClient<'a> {
                                     let title = search_list[idx].clone();
                                     return Ok(title);
                                 } else if idx >= search_list.len() {
-                                    eprintln!(
+                                    return Err(ApiError::Message(format!(
                                         "Integer \"{}\" is invalid. Request terminated.",
                                         idx
-                                    );
+                                    )));
                                 }
                             }
-                            Err(e) => println!("Invalid input: {}\nError: {}", input, e),
+                            Err(e) => {
+                                return Err(ApiError::Message(format!(
+                                    "Invalid input: {}\nError: {}",
+                                    input, e
+                                )));
+                            }
                         }
                     }
                 } else {
-                    println!(
+                    return Err(ApiError::Message(format!(
                         "Could not find a game title matching \"{}\" on Steam.",
                         keyphrase
-                    );
+                    )));
                 }
             }
-            Err(e) => println!("Error: {}", e),
+            Err(e) => return Err(ApiError::Message(format!("Error: {}", e))),
         }
         Err(ApiError::Message("Failed to search Steam game".into()))
     }
@@ -117,14 +129,14 @@ impl<'a> SteamApi for SteamClient<'a> {
             games_list = load_cached_games()?;
         }
         let mut search_list: Vec<String> = Vec::new();
-        let search_type = SearchPattern::FuzzySmithWatrerman;
+        let search_pattern = SearchPattern::FuzzySmithWatrerman;
 
         let semaphore = Arc::new(Semaphore::new(DEFAULT_CONCURRENCY_LIMIT));
         let cache_length = &games_list.len();
         let cache_chunk = cache_length / DEFAULT_CONCURRENCY_LIMIT;
         if cache_chunk > 0 {
             let game_chunks = games_list.chunks(cache_chunk);
-            match search_type {
+            match search_pattern {
                 SearchPattern::Exact => {
                     let mut tasks: Vec<tokio::task::JoinHandle<Vec<String>>> = Vec::new();
                     for chunk in game_chunks {
@@ -165,11 +177,12 @@ impl<'a> SteamApi for SteamClient<'a> {
                         let task = tokio::spawn(async move {
                             let _permit = sem.acquire().await.ok();
                             let mut fuzzy_thresholds: HashMap<String, f32> = HashMap::new();
+                            let keyphrase_len = keyphrase_owned.chars().count();
                             for app in chunk {
-                                if search_type == SearchPattern::FuzzyLevenshtein {
+                                if search_pattern == SearchPattern::FuzzyLevenshtein {
                                     let dist =
                                         fuzzy::levenshtein_distance(&keyphrase_owned, &app.name);
-                                    if 1.0 - (dist / keyphrase_owned.len() as f32)
+                                    if 1.0 - (dist / keyphrase_len as f32)
                                         >= LEVENSTEIN_DIST_PERCENTAGE
                                     {
                                         if fuzzy_thresholds.len() > SEARCH_SIZE_LIMIT / 2 {
@@ -177,9 +190,9 @@ impl<'a> SteamApi for SteamClient<'a> {
                                         }
                                         fuzzy_thresholds.insert(app.name.clone(), dist);
                                     }
-                                } else if search_type == SearchPattern::FuzzySmithWatrerman {
+                                } else if search_pattern == SearchPattern::FuzzySmithWatrerman {
                                     let score = fuzzy::smith_waterman(&keyphrase_owned, &app.name);
-                                    let percentage = score / (2 * keyphrase_owned.len()) as f32;
+                                    let percentage = score / (2 * keyphrase_len) as f32;
                                     if percentage > SMITH_WATERMAN_DIST_PERCENTAGE {
                                         if fuzzy_thresholds.len() > SEARCH_SIZE_LIMIT / 2 {
                                             break;
@@ -202,7 +215,13 @@ impl<'a> SteamApi for SteamClient<'a> {
                     }
                     search_list = combined_fuzzy_scores.keys().cloned().collect();
                     search_list.sort_by(|a, b| {
-                        combined_fuzzy_scores[a].total_cmp(&combined_fuzzy_scores[b])
+                        let score_order =
+                            combined_fuzzy_scores[a].total_cmp(&combined_fuzzy_scores[b]);
+                        if search_pattern == SearchPattern::FuzzySmithWatrerman {
+                            score_order.reverse()
+                        } else {
+                            score_order
+                        }
                     });
                     combined_fuzzy_scores.clear();
 
@@ -211,6 +230,127 @@ impl<'a> SteamApi for SteamClient<'a> {
                     }
                 }
             };
+        }
+        Ok(search_list)
+    }
+
+    async fn search_by_keyphrase_cacheless(&self, keyphrase: &str) -> Result<Vec<App>, ApiError> {
+        let max_results = 50000;
+        let mut last_appid = 0;
+        let mut has_more_results = true;
+        let search_pattern = SearchPattern::FuzzySmithWatrerman;
+
+        let semaphore = Arc::new(Semaphore::new(DEFAULT_CONCURRENCY_LIMIT));
+
+        let mut search_list: Vec<App> = Vec::new();
+        match search_pattern {
+            SearchPattern::Exact => {
+                let mut tasks: Vec<tokio::task::JoinHandle<Vec<App>>> = Vec::new();
+                while has_more_results {
+                    let game_list = get_games(self.http_client, max_results, last_appid).await?;
+                    has_more_results = !game_list.is_empty();
+
+                    match game_list.last() {
+                        Some(last_app) if last_app.app_id > last_appid => {
+                            last_appid = last_app.app_id;
+                        }
+                        _ => has_more_results = false,
+                    }
+
+                    let sem = Arc::clone(&semaphore);
+                    let keyphrase_owned = keyphrase.to_string();
+                    let keyphrase_ignore_case = format!("(?i){}", keyphrase_owned);
+                    let re = Regex::new(&keyphrase_ignore_case)
+                        .map_err(|e| ApiError::Message(format!("Failed to search game: {}", e)))?;
+                    let task = tokio::spawn(async move {
+                        let _permit = sem.acquire().await.ok();
+                        let mut temp_list: Vec<App> = Vec::new();
+                        for game in game_list.iter() {
+                            let caps = re.captures(&game.name);
+                            if !caps.is_none() {
+                                temp_list.push(game.clone());
+                            }
+                        }
+                        temp_list
+                    });
+                    tasks.push(task);
+                }
+                let results = futures::future::join_all(tasks).await;
+                for result in results.into_iter().take(SEARCH_SIZE_LIMIT) {
+                    let game = result.map_err(|e| {
+                        ApiError::Message(format!("Steam search task failed: {}", e))
+                    })?;
+                    search_list.extend(game);
+                }
+            }
+            SearchPattern::FuzzyLevenshtein | SearchPattern::FuzzySmithWatrerman => {
+                let mut tasks: Vec<tokio::task::JoinHandle<HashMap<App, f32>>> = Vec::new();
+                while has_more_results {
+                    let game_list = get_games(self.http_client, max_results, last_appid).await?;
+                    has_more_results = !game_list.is_empty();
+
+                    match game_list.last() {
+                        Some(last_app) if last_app.app_id > last_appid => {
+                            last_appid = last_app.app_id;
+                        }
+                        _ => has_more_results = false,
+                    }
+
+                    let sem = Arc::clone(&semaphore);
+                    let keyphrase_owned = keyphrase.to_string();
+
+                    let task = tokio::spawn(async move {
+                        let _permit = sem.acquire().await.ok();
+                        let mut fuzzy_thresholds: HashMap<App, f32> = HashMap::new();
+                        let keyphrase_len = keyphrase_owned.chars().count();
+                        for app in game_list.into_iter() {
+                            if search_pattern == SearchPattern::FuzzyLevenshtein {
+                                let dist = fuzzy::levenshtein_distance(&keyphrase_owned, &app.name);
+                                if 1.0 - (dist / keyphrase_len as f32) >= LEVENSTEIN_DIST_PERCENTAGE
+                                {
+                                    if fuzzy_thresholds.len() > SEARCH_SIZE_LIMIT / 2 {
+                                        break;
+                                    }
+                                    fuzzy_thresholds.insert(app.clone(), dist);
+                                }
+                            } else if search_pattern == SearchPattern::FuzzySmithWatrerman {
+                                let score = fuzzy::smith_waterman(&keyphrase_owned, &app.name);
+                                let percentage = score / (2 * keyphrase_len) as f32;
+                                if percentage > SMITH_WATERMAN_DIST_PERCENTAGE {
+                                    if fuzzy_thresholds.len() > SEARCH_SIZE_LIMIT / 2 {
+                                        break;
+                                    }
+                                    fuzzy_thresholds.insert(app.clone(), percentage);
+                                }
+                            }
+                        }
+                        fuzzy_thresholds
+                    });
+                    tasks.push(task);
+                }
+                let mut combined_fuzzy_scores: HashMap<App, f32> = HashMap::new();
+                let results = futures::future::join_all(tasks).await;
+                for result in results.into_iter() {
+                    let fuzzy_scores = result.map_err(|e| {
+                        ApiError::Message(format!("Steam search task failed: {}", e))
+                    })?;
+                    combined_fuzzy_scores.extend(fuzzy_scores);
+                }
+                search_list = combined_fuzzy_scores.keys().cloned().collect();
+                search_list.sort_by(|a, b| {
+                    let score_order = combined_fuzzy_scores[a].total_cmp(&combined_fuzzy_scores[b]);
+                    if search_pattern == SearchPattern::FuzzySmithWatrerman {
+                        score_order.reverse()
+                    } else {
+                        score_order
+                    }
+                });
+                combined_fuzzy_scores.clear();
+
+                if !keyphrase.is_empty() && !search_list.is_empty() {
+                    prioritize_fuzzy_results_cacheless(&mut search_list, keyphrase);
+                }
+            }
         }
         Ok(search_list)
     }
@@ -232,6 +372,18 @@ impl<'a> SteamApi for SteamClient<'a> {
             }
         }
         Err(ApiError::Message(format!("Game '{}' not found", name)))
+    }
+
+    async fn check_game_cacheless(&self, app: &App) -> Result<bool, ApiError> {
+        let game: AppDetails = get_game_data(app.app_id, true, self.http_client).await?;
+        if let Some(data) = game.app_data {
+            Ok(data.price_overview.is_some())
+        } else {
+            return Err(ApiError::Message(format!(
+                "Could not retrieve game data for {}",
+                app.name
+            )));
+        }
     }
 
     async fn get_price(&self, app_id: u32) -> Result<PriceOverview, ApiError> {
@@ -627,6 +779,7 @@ async fn get_bulk_prices(
 pub async fn get_price(app_id: u32, client: &reqwest::Client) -> Result<PriceOverview, ApiError> {
     SteamClient::new(client).get_price(app_id).await
 }
+
 pub async fn get_price_details(
     app_id: u32,
     client: &reqwest::Client,
@@ -639,12 +792,25 @@ pub async fn check_game(name: &str, client: &reqwest::Client) -> Result<App, Api
     SteamClient::new(client).check_game(name).await
 }
 
+pub async fn check_game_cacheless(app: &App, client: &reqwest::Client) -> Result<bool, ApiError> {
+    SteamClient::new(client).check_game_cacheless(app).await
+}
+
 pub async fn search_by_keyphrase(
     keyphrase: &str,
     client: &reqwest::Client,
 ) -> Result<Vec<String>, ApiError> {
     SteamClient::new(client)
         .search_by_keyphrase(keyphrase)
+        .await
+}
+
+pub async fn search_by_keyphrase_cacheless(
+    keyphrase: &str,
+    client: &reqwest::Client,
+) -> Result<Vec<App>, ApiError> {
+    SteamClient::new(client)
+        .search_by_keyphrase_cacheless(keyphrase)
         .await
 }
 
@@ -674,6 +840,26 @@ fn prioritize_fuzzy_results(search_list: &mut Vec<String>, keyphrase: &str) {
             substring_matches.push(title);
         } else {
             remaining_matches.push(title);
+        }
+    }
+
+    search_list.extend(exact_matches);
+    search_list.extend(substring_matches);
+    search_list.extend(remaining_matches);
+}
+
+fn prioritize_fuzzy_results_cacheless(search_list: &mut Vec<App>, keyphrase: &str) {
+    let mut exact_matches: Vec<App> = Vec::new();
+    let mut substring_matches: Vec<App> = Vec::new();
+    let mut remaining_matches: Vec<App> = Vec::new();
+
+    for app in search_list.drain(..) {
+        if app.name.eq_ignore_ascii_case(keyphrase) {
+            exact_matches.push(app);
+        } else if app.name.contains(keyphrase) || keyphrase.contains(&app.name) {
+            substring_matches.push(app);
+        } else {
+            remaining_matches.push(app);
         }
     }
 

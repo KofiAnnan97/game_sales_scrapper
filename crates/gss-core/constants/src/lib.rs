@@ -7,6 +7,7 @@ pub mod operations {
     pub mod properties;
     pub mod settings;
     pub mod thresholds;
+    pub mod versions;
 }
 
 pub mod stores {

@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::fs::{metadata, read_to_string};
 use std::path::PathBuf;
 
-use constants::operations::settings::*;
+use constants::operations::{settings::*, versions::*};
 use errors::input::FileOperationError;
 use files::general;
 use properties;
@@ -23,7 +23,9 @@ fn get_path() -> Result<String, FileOperationError> {
                 let settings = json!({
                     SELECTED_STORES.to_string(): [],
                     ALIASES_ENABLED.to_string(): 1,
-                    ALLOW_ALIAS_REUSE_AFTER_CREATION.to_string(): 0
+                    ALLOW_ALIAS_REUSE_AFTER_CREATION.to_string(): 0,
+                    STEAM_CACHELESS: false,
+                    VERSION_TAG: SETTINGS_VER
                 });
                 match serde_json::to_string_pretty(&settings) {
                     Ok(settings_str) => {
@@ -93,6 +95,27 @@ pub fn get_alias_reuse_state() -> Result<bool, FileOperationError> {
     Ok(serde_json::from_str::<i32>(&allow_dups)? == 1) // {
 }
 
+pub fn is_steam_search_cacheless() -> Result<bool, FileOperationError> {
+    let filepath = get_path()?;
+    let data = read_to_string(filepath)?;
+    let body: Value = serde_json::from_str(&data)?;
+    let is_cacheless = serde_json::to_string(&body[STEAM_CACHELESS.to_string()])?;
+    Ok(serde_json::from_str::<bool>(&is_cacheless)?)
+}
+
+pub fn get_version() -> Result<i32, FileOperationError> {
+    let filepath = get_path()?;
+    let data = read_to_string(filepath)?;
+    let body: Value = serde_json::from_str(&data)?;
+    let version = serde_json::to_string(&body[VERSION_TAG.to_string()])?;
+    Ok(serde_json::from_str::<i32>(&version)?)
+}
+
+pub fn is_up_to_date() -> Result<bool, FileOperationError> {
+    let current_version = get_version()?;
+    Ok(current_version == SETTINGS_VER)
+}
+
 pub fn update_selected_stores(selected: Vec<GameStore>) -> Result<(), FileOperationError> {
     let mut settings = load_data()?;
     let selected_stores =
@@ -148,6 +171,22 @@ pub fn update_alias_reuse_state(is_enabled: i32) -> Result<(), FileOperationErro
             "Missing '{}' in settings",
             ALLOW_ALIAS_REUSE_AFTER_CREATION
         )))? = json!(enabled_status);
+    let settings_str = serde_json::to_string_pretty(&settings);
+    general::write_to_file(
+        get_path()?,
+        settings_str.expect("Cannot set state of alias duplicates"),
+    )?;
+    Ok(())
+}
+
+pub fn update_steam_search_cacheless(is_enabled: bool) -> Result<(), FileOperationError> {
+    let mut settings = load_data()?;
+    *settings
+        .get_mut(STEAM_CACHELESS.to_string())
+        .ok_or(FileOperationError::Message(format!(
+            "Missing '{}' in settings",
+            STEAM_CACHELESS
+        )))? = json!(is_enabled);
     let settings_str = serde_json::to_string_pretty(&settings);
     general::write_to_file(
         get_path()?,
