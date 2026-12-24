@@ -15,7 +15,6 @@ types = { path = "../gss-core/types" }
 errors = { path = "../gss-core/errors" }
 properties = { path = "../gss-core/properties" }
 constants = { path = "../gss-core/constants" }
-gss-app = { path = "../gss-app" }
 
 # External crates
 reqwest = { workspace = true, features = ["json", "blocking"] }
@@ -24,3 +23,7 @@ dotenvy.workspace = true
 serde_json.workspace = true
 regex.workspace = true
 rand.workspace = true
+
+[dev-dependencies]
+# Internal crates
+gss-app = { path = "../gss-app" }

@@ -1,9 +1,6 @@
-use std::path::{Path, PathBuf};
-
-use constants::operations::properties::DATA_DIR;
-use constants::stores::steam::CACHE_FILENAME;
-use gss_tests::utils::{file_operations, tmp_setup};
+use gss_tests::utils::tmp_setup;
 use stores::pc::steam;
+use types::response::steam::App;
 
 // Constants
 static GAME_TITLE: &str = "Half-Life 2";
@@ -12,34 +9,19 @@ static TMP_DIR_TITLE: &str = "steam_api";
 
 #[tokio::test]
 async fn search_game_with_cache() {
-    let mut cache_filepath: PathBuf = [
-        &properties::get_test_path().expect("Could not get test path for cache"),
-        DATA_DIR,
-        CACHE_FILENAME,
-    ]
-    .iter()
-    .collect();
-    let cache_is_valid = |path: &Path| {
-        std::fs::read_to_string(path)
-            .ok()
-            .is_some_and(|data| serde_json::from_str::<serde_json::Value>(&data).is_ok())
-    };
-    if !cache_is_valid(&cache_filepath) {
-        cache_filepath = [
-            &properties::get_project_path().expect("Could not get project path for cache "),
-            DATA_DIR,
-            CACHE_FILENAME,
-        ]
-        .iter()
+    let steam_cache = (0..10)
+        .map(|index| App {
+            app_id: GAME_ID + index as u32,
+            name: if index == 0 {
+                GAME_TITLE.to_string()
+            } else {
+                format!("Test Game {index}")
+            },
+            last_modified: 0,
+            price_change_number: 0,
+        })
         .collect();
-    }
 
-    let steam_cache = if cache_is_valid(&cache_filepath) {
-        file_operations::load_steam_cache(&cache_filepath)
-    } else {
-        eprintln!("Could not load any steam games. Cache set to 0.");
-        Vec::new()
-    };
     let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, steam_cache, Vec::new());
     let _ = properties::load_properties();
     match properties::set_test_mode(true) {
