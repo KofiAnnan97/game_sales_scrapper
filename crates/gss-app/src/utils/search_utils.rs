@@ -32,12 +32,15 @@ pub async fn perform_store_search(
     match game_store {
         GameStore::STEAM => match steam::search_by_keyphrase(&query, &provider.client).await {
             Ok(list) => {
-                for title in list.into_iter().take(MAX_RESULTS) {
-                    let steam_id = steam::check_game(&title, &provider.client)
+                for app in list.into_iter().take(MAX_RESULTS) {
+                    let steam_id = steam::check_game(&app.name, &provider.client)
                         .await
                         .map(|app| app.app_id)
                         .map_err(|e| e.to_string())?;
-                    results.push(StoreSearchResult::Steam { title, steam_id });
+                    results.push(StoreSearchResult::Steam {
+                        title: app.name,
+                        steam_id,
+                    });
                 }
             }
             Err(e) => return Err(format!("Steam search error: {}", e)),
@@ -120,15 +123,15 @@ pub async fn perform_store_search_v2(
                 let mut search_results: Vec<StoreSearchResult> = Vec::new();
                 let mut fetch_result = SearchFetchResult::default();
                 let checks = futures::stream::iter(store_list.into_iter().take(MAX_RESULTS))
-                    .map(|title| {
+                    .map(|app| {
                         let steam_provider = Arc::clone(&steam_provider);
                         async move {
                             let result = steam_provider
                                 .result_search(|| async {
-                                    steam::check_game(&title, &steam_provider.client).await
+                                    steam::check_game(&app.name, &steam_provider.client).await
                                 })
                                 .await;
-                            (title, result)
+                            (app.name, result)
                         }
                     })
                     .buffered(DEFAULT_CONCURRENCY_LIMIT)
@@ -137,7 +140,7 @@ pub async fn perform_store_search_v2(
                 for (title, check_result) in checks {
                     match check_result {
                         Ok(app) => search_results.push(StoreSearchResult::Steam {
-                            title,
+                            title: app.name,
                             steam_id: app.app_id,
                         }),
                         Err(SearchError::SemaphoreError(e)) => {

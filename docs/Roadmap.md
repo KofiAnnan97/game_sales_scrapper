@@ -4,8 +4,10 @@
 - Features/Updates
   - General
     - [X] Add a cacheless alternative to Steam search (use concurrency to check mutliple chunks of requests at once)
+      - [ ] Command line flag
+      - [ ] Application (implementation + flag)
     - [X] Add cargo deny to audit workflow
-    - [ ] ~~ Implement remove alias functionality (use to exist in the update alias logic)~~
+    - [ ] ~~- Implement remove alias functionality (use to exist in the update alias logic)~~
   - Application
     - [X] For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
     - [ ] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
@@ -20,6 +22,8 @@
     - [X] When getting Steam sales a failed batch loses the entire batch’s results (if the initial call succeeds it should only fail what couldn't be retrieved)
 - Testing:
   - [X] Update temp setup to recover if a test panics so other tests do not fail as well.
+  - [X] Add test for setting json changes
+  - [ ] Add test for cacheless Steam search
  
 ### Backlog
 - Features/Updates
@@ -34,7 +38,9 @@
     - Add the option to send emails through AWS SES
     - Implement game store front
       - Humble Bundle
-      - Epic Game Store 
+      - Epic Game Store
+    - Steam search
+      - Consolidate the search_by_keyphrase() and search_by_keyphrase_cacheless() into one function
   - Application  
     - New Features (for release 0.4.0)
       - Add automated pruning through a scheduler (Logging Settings)

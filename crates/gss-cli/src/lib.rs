@@ -15,6 +15,7 @@ use types::internal::{
 };
 use types::response::gog::GameInfo as GOGGameInfo;
 use types::response::microsoft_store::ProductInfo;
+use types::response::steam::App;
 
 pub fn storefront_check() -> Result<Vec<GameStore>, GenericError> {
     let selected_stores = settings::get_selected_stores()?;
@@ -269,6 +270,8 @@ pub async fn check_prices(
     Ok(output)
 }
 
+// Insert Sequences
+
 pub fn get_steam_search_type() -> SteamSearchType {
     match settings::is_steam_search_cacheless() {
         Ok(is_enabled) => {
@@ -285,12 +288,38 @@ pub fn get_steam_search_type() -> SteamSearchType {
     }
 }
 
+fn get_steam_input(search_list: &[App]) -> Result<usize, GenericError> {
+    println!("Steam search results:");
+    for (idx, game) in search_list.iter().enumerate() {
+        println!("  [{}] {}", idx, game.name);
+    }
+    println!("  [q] SKIP");
+    let input = inputs::get_string_input(
+        "Type integer corresponding to game title or type \'q\' to skip:",
+    )?;
+
+    if input.trim() == "q" {
+        return Err(GenericError::Message("Request terminated.".into()));
+    }
+
+    match input.trim().parse::<usize>() {
+        Ok(idx) if idx < search_list.len() => Ok(idx),
+        Ok(idx) => Err(GenericError::Message(format!(
+            "Integer \"{}\" is invalid. Request terminated.",
+            idx
+        ))),
+        Err(e) => Err(GenericError::Message(format!(
+            "Invalid input: {}\nError: {}",
+            input, e
+        ))),
+    }
+}
+
 pub async fn steam_insert_sequence(
     alias: &str,
     title: &str,
     price: f64,
     provider: &SearchProvider,
-    search_type: SteamSearchType,
 ) -> Result<String, GenericError> {
     if title.trim().is_empty() {
         return Err(GenericError::Message(
@@ -298,101 +327,50 @@ pub async fn steam_insert_sequence(
         ));
     }
 
-    match search_type {
-        SteamSearchType::CACHED => {
-            steam_insert_sequence_cached(alias, title, price, provider).await
-        }
-        SteamSearchType::CACHELESS => {
-            steam_insert_sequence_cacheless(alias, title, price, provider).await
-        }
-    }
-}
-
-pub async fn steam_insert_sequence_cached(
-    alias: &str,
-    title: &str,
-    price: f64,
-    provider: &SearchProvider,
-) -> Result<String, GenericError> {
-    match steam::check_game(title, &provider.client).await {
-        Ok(data) => {
-            Ok(
-                thresholds::add_steam_game(alias.to_string(), data, price, &provider.client)
-                    .await?,
-            )
-        }
-        Err(_) => match steam::search_game(title, &provider.client).await {
-            Ok(t) => match steam::check_game(&t, &provider.client).await {
-                Ok(data) => Ok(thresholds::add_steam_game(
-                    alias.to_string(),
-                    data,
-                    price,
-                    &provider.client,
-                )
-                .await?),
-                Err(e) => Err(e.into()),
-            },
-            Err(e) => Err(e.into()),
-        },
-    }
-}
-
-pub async fn steam_insert_sequence_cacheless(
-    alias: &str,
-    title: &str,
-    price: f64,
-    provider: &SearchProvider,
-) -> Result<String, GenericError> {
-    let search_list = steam::search_by_keyphrase_cacheless(title, &provider.client).await?;
-    if !search_list.is_empty() {
-        println!("Steam search results:");
-        for (idx, game) in search_list.iter().enumerate() {
-            println!("  [{}] {}", idx, game.name);
-        }
-        println!("  [q] SKIP");
-        let input = inputs::get_string_input(
-            "Type integer corresponding to game title or type \'q\' to skip:",
-        )?;
-        if input.trim() == "q" {
-            Err(GenericError::Message("Request terminated.".into()))
-        } else {
-            match input.trim().parse::<usize>() {
-                Ok(idx) => {
-                    if idx < search_list.len() {
-                        let selected_app = search_list[idx].clone();
-                        if steam::check_game_cacheless(&selected_app, &provider.client).await? {
-                            Ok(thresholds::add_steam_game(
-                                alias.into(),
-                                selected_app,
-                                price,
-                                &provider.client,
-                            )
-                            .await?)
-                        } else {
-                            Err(GenericError::Message(format!(
-                                "{} does not have pricing info at this time.",
-                                selected_app.name
-                            )))
-                        }
-                    } else {
-                        Err(GenericError::Message(format!(
-                            "Integer \"{}\" is invalid. Request terminated.",
-                            idx
-                        )))
-                    }
+    let search_type = get_steam_search_type();
+    let steam_app = match search_type {
+        SteamSearchType::CACHED => match steam::check_game(title, &provider.client).await {
+            Ok(app) => app,
+            Err(_) => {
+                let search_list = steam::search_by_keyphrase(title, &provider.client).await?;
+                if search_list.is_empty() {
+                    return Err(GenericError::Message(format!(
+                        "Could not find a game title matching \"{}\" on Steam.",
+                        title
+                    )));
                 }
-                Err(e) => Err(GenericError::Message(format!(
-                    "Invalid input: {}\nError: {}",
-                    input, e
-                ))),
+                let idx = get_steam_input(&search_list)?;
+                let selected_app = search_list[idx].clone();
+                if !steam::is_game_in_store(&selected_app, search_type, &provider.client).await? {
+                    return Err(GenericError::Message(format!(
+                        "{} could not be found in the cache.",
+                        selected_app.name
+                    )));
+                }
+                selected_app
             }
+        },
+        SteamSearchType::CACHELESS => {
+            let search_list = steam::search_by_keyphrase_cacheless(title, &provider.client).await?;
+            if search_list.is_empty() {
+                return Err(GenericError::Message(format!(
+                    "Could not find a game title matching \"{}\" on Steam.",
+                    title
+                )));
+            }
+
+            let idx = get_steam_input(&search_list)?;
+            let selected_app = search_list[idx].clone();
+            if !steam::is_game_in_store(&selected_app, search_type, &provider.client).await? {
+                return Err(GenericError::Message(format!(
+                    "{} does not have pricing info at this time.",
+                    selected_app.name
+                )));
+            }
+            selected_app
         }
-    } else {
-        Err(GenericError::Message(format!(
-            "Could not find a game title matching \"{}\" on Steam.",
-            title
-        )))
-    }
+    };
+    thresholds::add_steam_game(alias.into(), steam_app, price, &provider.client).await
 }
 
 pub async fn gog_insert_sequence(

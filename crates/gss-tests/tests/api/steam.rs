@@ -40,7 +40,7 @@ async fn search_game() {
         eprintln!("Could not load any steam games. Cache set to 0.");
         Vec::new()
     };
-    let _test_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, steam_cache, Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, steam_cache, Vec::new());
     let _ = properties::load_properties();
     match properties::set_test_mode(true) {
         Ok(_) => (),
@@ -52,15 +52,15 @@ async fn search_game() {
         .await
         .unwrap_or_else(|_| Vec::new());
     let mut is_game_present = false;
-    for title in search_list {
-        if title == GAME_TITLE {
+    for app in search_list {
+        if app.name == GAME_TITLE {
             is_game_present = true;
             break;
         }
     }
     assert!(is_game_present, "Could not find game: {}", GAME_TITLE);
 
-    _test_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[tokio::test]

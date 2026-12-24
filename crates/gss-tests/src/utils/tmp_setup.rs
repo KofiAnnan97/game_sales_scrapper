@@ -10,8 +10,10 @@ use constants::operations::properties::{
 };
 use constants::operations::settings::{
     ALIASES_ENABLED, ALLOW_ALIAS_REUSE_AFTER_CREATION, SELECTED_STORES, SETTINGS_FILENAME,
+    STEAM_CACHELESS,
 };
 use constants::operations::thresholds::{ALIAS_MAP, THRESHOLD_FILENAME, THRESHOLDS};
+use constants::operations::versions::*;
 use constants::stores::steam::CACHE_FILENAME;
 use files::general;
 use types::response::steam::App;
@@ -92,7 +94,9 @@ pub fn create(title: &str, steam_cache: Vec<App>) -> PathBuf {
     let settings_json = serde_json::to_string_pretty(&json!({
         SELECTED_STORES.to_string(): [],
         ALIASES_ENABLED.to_string(): 1,
-        ALLOW_ALIAS_REUSE_AFTER_CREATION.to_string(): 1
+        ALLOW_ALIAS_REUSE_AFTER_CREATION.to_string(): 1,
+        STEAM_CACHELESS.to_string(): false,
+        VERSION_TAG.to_string(): SETTINGS_VER
     }))
     .expect("Failed to write settings for testing");
 
