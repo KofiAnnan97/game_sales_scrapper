@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+use stores::pc::steam::SteamSearchType;
 use tokio::sync::Semaphore;
 
 use files::csv;
@@ -21,7 +22,7 @@ use crate::tabs::thresholds as thrshlds_view;
 use crate::utils::actions_utils::{send_sales_email, update_cache};
 use crate::utils::file_utils::open_file;
 use crate::utils::log_utils::{LogLevel, Logger};
-use crate::utils::search_utils::perform_store_search_v2;
+use crate::utils::search_utils::perform_store_search;
 use crate::views::logs::Screen;
 use crate::views::logs::{LoggingMessage, LoggingView};
 use crate::views::preview::{PreviewMessage, PreviewView};
@@ -51,6 +52,11 @@ impl App {
             alias_reuse_enabled: settings::get_alias_reuse_state().unwrap_or(false),
             reveal_sensitive_data: false,
             steam_api_key: properties::get_steam_api_key(false).unwrap_or_default(),
+            steam_search_type: if settings::is_steam_search_cacheless().unwrap_or(false) {
+                SteamSearchType::CACHELESS
+            } else {
+                SteamSearchType::CACHED
+            },
             recipient_email: properties::get_recipient().unwrap_or_default(),
             smtp_host: properties::get_smtp_host().unwrap_or_default(),
             smtp_port: properties::get_smtp_port().unwrap_or(0).to_string(),
@@ -319,6 +325,10 @@ impl App {
             }
             MainMessage::SteamApiKeyChanged(value) => {
                 self.steam_api_key = value;
+                Task::none()
+            }
+            MainMessage::SteamSearchTypeChanged(value) => {
+                self.steam_search_type = value;
                 Task::none()
             }
             MainMessage::RecipientEmailChanged(value) => {
@@ -789,6 +799,21 @@ impl App {
                             Ok(_) => (),
                             Err(_) => err_msg.push_str("Failed to set steam api key, "),
                         };
+                    }
+                    match settings::update_steam_search_cacheless(
+                        self.steam_search_type == SteamSearchType::CACHELESS,
+                    ) {
+                        Ok(_) => self.logger.info(
+                            Screen::Settings,
+                            &format!("Steam search type set to {}", self.steam_search_type),
+                        ),
+                        Err(e) => {
+                            err_msg.push_str("Failed to set steam search type");
+                            self.logger.error(
+                                Screen::Settings,
+                                &format!("Could not set steam search type due to {}", e),
+                            );
+                        }
                     }
                     if err_msg.is_empty() {
                         self.logger.info(Screen::Settings, "Saving Steam settings");
@@ -1273,6 +1298,8 @@ impl App {
             ),
         );
 
+        let steam_search_type = self.steam_search_type;
+
         let query = self.search_query.clone();
         let tasks: Vec<Task<Message>> = self
             .search_results_by_store
@@ -1282,7 +1309,9 @@ impl App {
                 let store_id = *store_id;
                 let provider = Arc::new(self.search_provider.clone());
                 Task::perform(
-                    async move { perform_store_search_v2(query, store_id, &provider).await },
+                    async move {
+                        perform_store_search(query, store_id, &provider, steam_search_type).await
+                    },
                     move |result| MainMessage::StoreSearchCompleted(store_id, result).into(),
                 )
             })

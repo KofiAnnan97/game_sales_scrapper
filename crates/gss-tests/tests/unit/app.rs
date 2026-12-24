@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use stores::pc::steam::SteamSearchType;
 use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::GameStore;
 
@@ -9,7 +12,6 @@ use gss_app::views::logs::PruneResult;
 use gss_app::views::preview::PreviewMessage;
 use gss_app::views::settings::Page;
 use gss_tests::utils::tmp_setup;
-use std::collections::HashMap;
 
 const TMP_DIR_TITLE: &str = "gss_app";
 
@@ -83,6 +85,41 @@ pub mod search {
                 .iter()
                 .all(|(_, results)| results.is_empty())
         );
+
+        tmp_env.tear_down();
+    }
+
+    #[test]
+    fn steam_search_type_is_retained_when_search_starts() {
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
+
+        let mut app = App::new(String::new());
+        app.0.selected_stores = vec![GameStore::STEAM];
+        app.0.search_query = "Portal 2".into();
+
+        let _ = app
+            .0
+            .update(MainMessage::SteamSearchTypeChanged(SteamSearchType::CACHELESS).into());
+        let _ = app.0.update(MainMessage::StartSearch.into());
+
+        assert_eq!(app.0.steam_search_type, SteamSearchType::CACHELESS);
+        assert!(app.0.is_search_in_progress);
+        assert_eq!(app.0.pending_searches, 1);
+        assert_eq!(app.0.search_results_by_store[0].0, GameStore::STEAM);
+
+        let _ = app
+            .0
+            .update(MainMessage::SteamSearchTypeChanged(SteamSearchType::CACHED).into());
+        let _ = app.0.update(MainMessage::StartSearch.into());
+
+        assert_eq!(app.0.steam_search_type, SteamSearchType::CACHED);
+        assert!(app.0.is_search_in_progress);
+        assert_eq!(app.0.pending_searches, 1);
+        assert_eq!(app.0.search_results_by_store[0].0, GameStore::STEAM);
 
         tmp_env.tear_down();
     }

@@ -18,6 +18,8 @@ members = [
 version = "0.3.3-beta"
 authors = ["Elinam Gbordzoe <elinamgbordzoe@gmail.com>"]
 edition = "2024"
+publish = false
+license = "LicenseRef-Company-Proprietary"
 
 [profile.ci]
 inherits = "release"
@@ -32,10 +34,10 @@ reqwest = { version = "0.13.5", features = ["json", "blocking","query"] }
 tokio = { version = "1.54.1", features = ["full"] }
 clap = { version = "4.6.1", features = ["derive", "cargo"] }
 dotenvy = "0.15.7"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.150"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.156"
 regex = "1.12.4"
-lettre = "0.11.24"
+lettre = "0.11.26"
 csv = "1.4.0"
 aes-gcm = "0.10.3"
 rand = "0.9.2"
@@ -44,7 +46,7 @@ hex = "0.4.3"
 chrono = "0.4.45"
 futures = "0.3.31"
 iced = { version = "0.14.0", features = ["image"] }
-iced_aw = { version = "0.14.1", features = ["full"] }
+iced_aw = { version = "0.14.1", features = ["tab_bar", "tabs", "menu", "sidebar"] }
 mockall = "0.14.0"
 async-trait = "0.1.89"
 rfd = "0.17.2"

@@ -2,10 +2,11 @@ use std::{char, cmp};
 
 #[cfg(test)]
 fn print_digit_matrix<T: std::fmt::Debug>(title: &str, query: &str, reference: &str, matrix: &[T]) {
-    let cols = reference.chars().count() + 1;
+    let reference_chars: Vec<char> = reference.chars().collect();
+    let cols = reference_chars.len() + 1;
 
     let mut reference_display = String::from("     ");
-    for c in reference.chars() {
+    for c in &reference_chars {
         let reference_val_str = format!(" {}", c);
         reference_display.push_str(&reference_val_str);
     }

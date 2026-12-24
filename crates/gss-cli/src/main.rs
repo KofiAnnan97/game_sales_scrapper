@@ -92,6 +92,12 @@ async fn main() {
                                 .value_parser(clap::value_parser!(i32))
                                 .required(false)
                         )
+                        .arg(
+                            arg!(-c --steam_search_cacheless "Enable cacheless steam searches")
+                                .action(ArgAction::Set)
+                                .value_parser(clap::value_parser!(bool))
+                                .required(false)
+                        )
                 )
                 .subcommand(
                     Command::new("properties")
@@ -264,6 +270,7 @@ async fn main() {
                     // Parameters
                     let enable_aliases = settings_args.value_source("enable_aliases");
                     let allow_alias_reuse = settings_args.value_source("allow_alias_reuse");
+                    let steam_cacheless = settings_args.value_source("steam_search_cacheless");
 
                     // Stores
                     let search_steam = settings_args.value_source("steam").unwrap();
@@ -327,6 +334,19 @@ async fn main() {
                                 "allow_alias_reuse must be set to 0 or 1 not \'{}\'",
                                 alias_state
                             );
+                        }
+                    }
+
+                    // Determine which search type Steam uses
+                    if let Some(val_src) = steam_cacheless
+                        && val_src == ValueSource::CommandLine
+                    {
+                        let is_cacheless: bool = *settings_args
+                            .get_one::<bool>("steam_search_cacheless")
+                            .unwrap();
+                        match settings::update_steam_search_cacheless(is_cacheless) {
+                            Ok(_) => println!("Steam search type successfully updated."),
+                            Err(e) => eprintln!("{}", e),
                         }
                     }
                 }

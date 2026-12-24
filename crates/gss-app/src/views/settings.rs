@@ -1,12 +1,14 @@
-use constants::icons::{DOWN_ARROW, LEFT_ARROW};
 use iced::widget::{
     Button, Checkbox, Column, Scrollable, TextInput, button, center, column, container, pick_list,
     row, stack, text,
 };
 use iced::{Element, Length};
+
+use constants::icons::{DOWN_ARROW, LEFT_ARROW};
+use stores::pc::steam::SteamSearchType;
 use types::internal::store::GameStore;
 
-use crate::app::constants::LOADING_FRAMES_SIZE;
+use crate::app::constants::{CLOSED_EYES, LOADING_FRAMES_SIZE, OPEN_EYES};
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
 use crate::app::types::DialogType;
@@ -289,9 +291,9 @@ fn email_settings(app: &App) -> Element<'_, Message> {
                     .padding(5)
                     .width(Length::Fill),
                 Button::new(cs::bold_text(if app.reveal_sensitive_data {
-                    "0_0"
+                    OPEN_EYES
                 } else {
-                    ">_<"
+                    CLOSED_EYES
                 }))
                 .on_press(MainMessage::ToggleSensitiveData().into())
                 .padding(4),
@@ -367,7 +369,7 @@ fn steam_settings(app: &App) -> Element<'_, Message> {
         .spacing(10)
     };
 
-    let content = column![
+    let mut content = column![
         row![
             text("Steam API key"),
             TextInput::new("Enter Steam API key", &app.steam_api_key)
@@ -376,17 +378,30 @@ fn steam_settings(app: &App) -> Element<'_, Message> {
                 .padding(5)
                 .width(Length::Fill),
             Button::new(cs::bold_text(if app.reveal_sensitive_data {
-                "0_0"
+                OPEN_EYES
             } else {
-                ">_<"
+                CLOSED_EYES
             }))
             .on_press(MainMessage::ToggleSensitiveData().into())
             .padding(4),
         ]
         .spacing(4),
-        cache_button_with_msg,
+        row![
+            text("Search type: "),
+            pick_list(
+                SteamSearchType::OPTIONS,
+                Some(app.steam_search_type),
+                |search_type| MainMessage::SteamSearchTypeChanged(search_type).into()
+            ),
+        ]
+        .padding(4)
+        .spacing(4),
     ]
     .spacing(8);
+
+    if app.steam_search_type == SteamSearchType::CACHED {
+        content = content.push(cache_button_with_msg);
+    }
 
     let scrollable_content = Scrollable::new(content).height(Length::Fill);
 
