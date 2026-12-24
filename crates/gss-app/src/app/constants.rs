@@ -15,3 +15,7 @@ pub const DEFAULT_LOGS_PER_PAGE: usize = 20;
 pub const DEFAULT_MAX_CACHED_HISTORICAL_LOGS: usize = 5;
 pub const DEFAULT_PAGES_PER_WINDOW: usize = 20;
 pub const DEFAULT_ENTRIES_PER_WINDOW: usize = DEFAULT_LOGS_PER_PAGE * DEFAULT_PAGES_PER_WINDOW;
+
+// Fun Icons
+pub const CLOSED_EYES: &str = ">_<";
+pub const OPEN_EYES: &str = "0_0";

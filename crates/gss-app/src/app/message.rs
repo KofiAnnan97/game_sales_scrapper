@@ -1,6 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use iced::window;
+use stores::pc::steam::SteamSearchType;
 
 use crate::{
     app::types::*,
@@ -22,12 +23,14 @@ pub enum MainMessage {
     CloseSettings,
     OpenSalesPreview,
     CloseSalesPreview,
+    // Settings
     ToggleStore(GameStore, bool),
     ToggleAliasEnabled(bool),
     ToggleAliasReuse(bool),
     ProjectPathChanged(String),
     TestPathChanged(String),
     SteamApiKeyChanged(String),
+    SteamSearchTypeChanged(SteamSearchType),
     RecipientEmailChanged(String),
     SmtpHostChanged(String),
     SmtpPortChanged(String),
@@ -37,6 +40,7 @@ pub enum MainMessage {
     ToggleTestMode(bool),
     ToggleSensitiveData(),
     SaveSettings,
+    // Search
     SearchQueryChanged(String),
     StartSearch,
     SelectAllStores,

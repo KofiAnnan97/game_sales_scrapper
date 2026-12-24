@@ -96,6 +96,7 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
             }
         }
 
+        // TODO: Fix this to not allow skip store to trigger button if aLL available stores are skipped
         let add_reqs_meet = app
             .search_results_by_store
             .iter()

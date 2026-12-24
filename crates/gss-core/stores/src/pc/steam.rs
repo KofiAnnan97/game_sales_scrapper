@@ -1,6 +1,7 @@
 use regex::Regex;
 use serde_json::{self, Value};
 use std::collections::{HashMap, HashSet};
+use std::fmt::Display;
 use std::fs::read_to_string;
 use std::hash::Hash;
 use std::path::PathBuf;
@@ -38,9 +39,23 @@ pub struct BulkSearchResult {
     pub errors: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SteamSearchType {
     CACHED,
     CACHELESS,
+}
+
+impl SteamSearchType {
+    pub const OPTIONS: [SteamSearchType; 2] = [SteamSearchType::CACHED, SteamSearchType::CACHELESS];
+}
+
+impl Display for SteamSearchType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SteamSearchType::CACHED => write!(f, "Cached"),
+            SteamSearchType::CACHELESS => write!(f, "Cacheless"),
+        }
+    }
 }
 
 // #[automock]

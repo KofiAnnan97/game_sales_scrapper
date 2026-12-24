@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use files::general;
+use stores::pc::steam::SteamSearchType;
 use stores::search::provider::SearchProvider;
 use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::GameStore;
@@ -28,6 +29,7 @@ pub struct App {
     pub alias_reuse_enabled: bool,
     pub reveal_sensitive_data: bool,
     pub steam_api_key: String,
+    pub steam_search_type: SteamSearchType,
     pub recipient_email: String,
     pub smtp_host: String,
     pub smtp_port: String,

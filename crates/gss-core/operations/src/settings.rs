@@ -190,7 +190,7 @@ pub fn update_steam_search_cacheless(is_enabled: bool) -> Result<(), FileOperati
     let settings_str = serde_json::to_string_pretty(&settings);
     general::write_to_file(
         get_path()?,
-        settings_str.expect("Cannot set state of alias duplicates"),
+        settings_str.expect("Cannot set state for steam search type"),
     )?;
     Ok(())
 }

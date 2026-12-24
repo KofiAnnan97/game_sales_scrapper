@@ -4,8 +4,8 @@
 - Features/Updates
   - General
     - [X] Add a cacheless alternative to Steam search (use concurrency to check mutliple chunks of requests at once)
-      - [ ] Command line flag
-      - [ ] Application (implementation + flag)
+      - [X] Command line flag
+      - [X] Application (implementation + flag)
     - [X] Add cargo deny to audit workflow
     - [ ] ~~- Implement remove alias functionality (use to exist in the update alias logic)~~
   - Application
@@ -18,12 +18,13 @@
     - [X] Add message dialog for failure for updating cache (Steam settings)
     - [X] Add message dialog for failed storefront calls
     - [X] Add feedback message to Prune all logs button in Settings
+    - [ ] Don't allow user to click `Add Threshold` if skip store count is equivalent to selected store count
   - Command Line
     - [X] When getting Steam sales a failed batch loses the entire batch’s results (if the initial call succeeds it should only fail what couldn't be retrieved)
 - Testing:
   - [X] Update temp setup to recover if a test panics so other tests do not fail as well.
   - [X] Add test for setting json changes
-  - [ ] Add test for cacheless Steam search
+  - [X] Add test for cacheless Steam search
  
 ### Backlog
 - Features/Updates
@@ -64,6 +65,7 @@
       - Add versioning for settings and threshold files. Add mapper to update to newer versions.
 - Bugs/Fixes
   - General
+    - Migrate from chrono (unmaintained) -> time crate
     - Performance
       - Configure redirects when needed (may not be needed)
       - Add response size limits to HTTP calls
