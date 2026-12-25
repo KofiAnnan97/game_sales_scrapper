@@ -96,12 +96,18 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
             }
         }
 
-        // TODO: Fix this to not allow skip store to trigger button if aLL available stores are skipped
+        let skipped_count = app
+            .selected_results_by_store
+            .iter()
+            .filter(|(_, result)| result.is_none())
+            .count();
         let add_reqs_meet = app
             .search_results_by_store
             .iter()
             .all(|(id, _)| app.selected_results_by_store.contains_key(id))
-            && !app.add_price.is_empty();
+            && !app.add_price.is_empty()
+            && !app.selected_results_by_store.is_empty()
+            && skipped_count != app.search_results_by_store.len();
         let add_threshold_button = if add_reqs_meet {
             Button::new(text("Add Threshold"))
                 .on_press(MainMessage::AddThreshold.into())

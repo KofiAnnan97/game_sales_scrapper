@@ -554,6 +554,7 @@ impl App {
                 self.add_price.clear();
                 self.add_alias.clear();
                 self.search_results_by_store.clear();
+                self.selected_results_by_store.clear();
                 self.bulk_search_used = false;
                 self.bulk_search_index = 0;
                 self.bulk_simple_threshs.clear();
@@ -1271,10 +1272,12 @@ impl App {
             return Task::none();
         }
 
-        self.search_query = query;
         self.search_results_by_store.clear();
         self.search_failures.clear();
+        self.selected_results_by_store.clear();
         self.current_store_search_idx = 0;
+
+        self.search_query = query;
 
         for store_id in self.selected_stores.iter() {
             self.search_results_by_store.push((*store_id, Vec::new()));

@@ -1,11 +1,10 @@
-use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp, civil::DateTime, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use serde_json::from_str;
 use std::ffi::OsStr;
 use std::fs;
 use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use crate::app::constants::BATCH_LIMIT;
 use crate::views::logs::Screen;
@@ -101,10 +100,9 @@ impl Logger {
     }
 
     fn message_builder(&self, msg: &str, screen: Screen, log_level: LogLevel) -> String {
-        let dt: DateTime<Utc> = SystemTime::now().into();
-        dt.format(DT_FORMAT).to_string();
+        let dt = Timestamp::now();
         let log_data = LogData {
-            timestamp: dt.to_string(),
+            timestamp: dt.strftime(DT_FORMAT).to_string(),
             level: log_level.to_string(),
             screen: screen.to_string(),
             message: msg.into(),
@@ -199,17 +197,18 @@ pub fn get_log_path() -> Result<String, FileOperationError> {
 
 pub fn new_log() -> Result<String, FileOperationError> {
     let app_logs_path = get_log_path()?;
-    let dt: DateTime<Utc> = SystemTime::now().into();
-    let timestamp = dt.format(DT_STR_FORMAT).to_string();
-    let filename = format!("{}{}", timestamp, LOG_SUFFIX).replace(":", "_");
+    let dt = Timestamp::now();
+    let timestamp = dt.strftime(DT_STR_FORMAT).to_string();
+    let filename = format!("{}{}", timestamp, LOG_SUFFIX);
 
     let last_log = get_last_log()?;
     let last_log_dt_str = last_log.strip_suffix(LOG_SUFFIX).unwrap_or_default();
-    let last_dt = NaiveDateTime::parse_from_str(last_log_dt_str, DT_STR_FORMAT);
+    let last_dt = DateTime::strptime(DT_STR_FORMAT, last_log_dt_str)
+        .and_then(|dt| dt.to_zoned_datetime(TimeZone::UTC));
 
     match last_dt {
         Ok(val) => {
-            if dt - val.and_utc() < TimeDelta::minutes(30) {
+            if dt - val.timestamp() < SignedDuration::from_mins(30) {
                 let path_buf: PathBuf = [app_logs_path, last_log].iter().collect();
                 Ok(path_buf.display().to_string())
             } else {
@@ -246,8 +245,7 @@ pub fn fatal_message_builder(panic_info: &PanicHookInfo<'_>) -> String {
         String::from("Unknown panic")
     };
 
-    let dt: DateTime<Utc> = SystemTime::now().into();
-    dt.format("%Y-%m-%d %H:%M:%S").to_string();
+    let dt = Timestamp::now();
 
     let location = panic_info
         .location()
@@ -255,7 +253,7 @@ pub fn fatal_message_builder(panic_info: &PanicHookInfo<'_>) -> String {
         .unwrap_or_else(|| String::from("Unknown location"));
 
     let log_data = LogData {
-        timestamp: dt.to_string(),
+        timestamp: dt.strftime(DT_FORMAT).to_string(),
         level: FATAL.into(),
         screen: Screen::None.to_string(),
         message: format!("Application panicked at {} with \'{}\'", location, msg),
@@ -289,7 +287,8 @@ pub fn get_app_logs() -> Result<Vec<String>, FileOperationError> {
 
 fn is_valid_log_filename(file_name: &str) -> bool {
     match file_name.strip_suffix(LOG_SUFFIX) {
-        Some(timestamp) => NaiveDateTime::parse_from_str(timestamp, DT_STR_FORMAT).is_ok(),
+        Some(timestamp) => DateTime::strptime(DT_STR_FORMAT, timestamp)
+            .is_ok_and(|dt| dt.strftime(DT_STR_FORMAT).to_string() == timestamp),
         None => false,
     }
 }
@@ -306,10 +305,10 @@ pub fn parse_logs(log_str: &str) -> Vec<LogData> {
 
 pub fn get_timestamp(file_name: &str) -> String {
     match String::from(file_name).strip_suffix(LOG_SUFFIX) {
-        Some(dt_str) => {
-            let dt_long = NaiveDateTime::parse_from_str(dt_str, DT_STR_FORMAT);
-            dt_long.unwrap_or_default().to_string()
-        }
+        Some(dt_str) => match DateTime::strptime(DT_STR_FORMAT, dt_str) {
+            Ok(dt) => dt.strftime(DT_FORMAT).to_string(),
+            Err(_) => String::new(),
+        },
         None => String::new(),
     }
 }
