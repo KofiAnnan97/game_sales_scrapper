@@ -3,6 +3,7 @@ use iced::widget::{
     row, stack, text,
 };
 use iced::{Element, Length};
+use std::fmt::Display;
 
 use constants::icons::{DOWN_ARROW, LEFT_ARROW};
 use stores::pc::steam::SteamSearchType;
@@ -24,6 +25,20 @@ pub enum Page {
     // Customize,
     Logging,
     Stores(GameStore),
+}
+
+impl Display for Page {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Page::General => write!(f, "General"),
+            Page::Email => write!(f, "Email"),
+            Page::Logging => write!(f, "Logging"),
+            Page::Stores(game_store) => match game_store {
+                GameStore::STEAM => write!(f, "{}", GameStore::STEAM),
+                _ => write!(f, "NOT IMPLEMENTED"),
+            },
+        }
+    }
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {

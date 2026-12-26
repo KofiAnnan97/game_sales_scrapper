@@ -710,126 +710,181 @@ impl App {
             MainMessage::SaveSettings => {
                 self.message_details = "Settings were saved successfully.".into();
                 self.message_status = LogLevel::INFO.to_string();
-                if self.settings_page == Page::General {
-                    let mut err_msg = String::new();
-                    let mut path_type = String::new();
-                    let path = if self.test_mode {
-                        path_type.push_str("Test path");
-                        &self.test_path
-                    } else {
-                        path_type.push_str("Project path");
-                        &self.project_path
-                    };
-
-                    if !path.is_empty() {
-                        if !Path::new(path).is_dir() {
-                            err_msg.push_str(&format!(
-                                "{} must be an existing directory, ",
-                                path_type
-                            ));
+                let mut settings_updated = false;
+                let mut err_msg = String::new();
+                match self.settings_page {
+                    Page::General => {
+                        let mut path_type = String::new();
+                        let path = if self.test_mode {
+                            path_type.push_str("Test path");
+                            &self.test_path
                         } else {
-                            let try_set_path = if self.test_mode {
-                                properties::set_test_path(path)
+                            path_type.push_str("Project path");
+                            &self.project_path
+                        };
+
+                        if !path.is_empty() {
+                            if !Path::new(path).is_dir() {
+                                err_msg.push_str(&format!(
+                                    "{} must be an existing directory, ",
+                                    path_type
+                                ));
                             } else {
-                                properties::set_project_path(path)
+                                let path_changed = if self.test_mode {
+                                    properties::get_test_path().unwrap_or_default() != *path
+                                } else {
+                                    properties::get_project_path().unwrap_or_default() != *path
+                                };
+                                if path_changed {
+                                    let try_set_path = if self.test_mode {
+                                        properties::set_test_path(path)
+                                    } else {
+                                        properties::set_project_path(path)
+                                    };
+                                    match try_set_path {
+                                        Ok(_) => settings_updated = true,
+                                        Err(_) => err_msg
+                                            .push_str(&format!("Failed to set {}, ", path_type)),
+                                    }
+                                }
+                            }
+                        }
+                        if properties::is_testing_enabled().unwrap_or_default() != self.test_mode {
+                            match properties::set_test_mode(self.test_mode) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set test mode, "),
                             };
-                            if try_set_path.is_err() {
-                                err_msg.push_str(&format!("Failed to set {}, ", path_type));
+                        }
+                        if settings::get_selected_stores().unwrap_or_default()
+                            != self.selected_stores
+                        {
+                            match settings::update_selected_stores(self.selected_stores.clone()) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set selected stores, "),
+                            };
+                        }
+                        if settings::get_alias_state().unwrap_or_default() != self.alias_enabled {
+                            match settings::update_alias_state(if self.alias_enabled {
+                                1
+                            } else {
+                                0
+                            }) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set alias state, "),
+                            };
+                        }
+                        if settings::get_alias_reuse_state().unwrap_or_default()
+                            != self.alias_reuse_enabled
+                        {
+                            match settings::update_alias_reuse_state(if self.alias_reuse_enabled {
+                                1
+                            } else {
+                                0
+                            }) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set alias reuse state, "),
+                            };
+                        }
+                    }
+                    Page::Email => {
+                        if !self.recipient_email.is_empty()
+                            && properties::get_recipient().unwrap_or_default()
+                                != self.recipient_email
+                        {
+                            match properties::set_recipient(&self.recipient_email) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set recipient email, "),
+                            };
+                        }
+                        let smtp_port = self.smtp_port.parse::<u16>().unwrap_or(0);
+                        let smtp_changed = (!self.smtp_host.is_empty()
+                            && properties::get_smtp_host().unwrap_or_default() != self.smtp_host)
+                            || (smtp_port != 0
+                                && properties::get_smtp_port().unwrap_or(0) != smtp_port)
+                            || (!self.smtp_email.is_empty()
+                                && properties::get_smtp_email().unwrap_or_default()
+                                    != self.smtp_email)
+                            || (!self.smtp_user.is_empty()
+                                && properties::get_smtp_user().unwrap_or_default()
+                                    != self.smtp_user)
+                            || (!self.smtp_password.is_empty()
+                                && properties::get_smtp_pwd(false).unwrap_or_default()
+                                    != self.smtp_password);
+                        if smtp_changed {
+                            match properties::set_stmp_vars(
+                                self.smtp_host.clone(),
+                                smtp_port,
+                                self.smtp_email.clone(),
+                                self.smtp_user.clone(),
+                                self.smtp_password.clone(),
+                            ) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set stmp vars, "),
+                            };
+                        }
+                    }
+                    Page::Logging => {}
+                    Page::Stores(game_store) => {
+                        if game_store == GameStore::STEAM {
+                            if !self.steam_api_key.is_empty()
+                                && properties::get_steam_api_key(false).unwrap_or_default()
+                                    != self.steam_api_key
+                            {
+                                match properties::set_steam_api_key(self.steam_api_key.clone()) {
+                                    Ok(_) => settings_updated = true,
+                                    Err(_) => err_msg.push_str("Failed to set steam api key, "),
+                                };
+                            }
+                            let cacheless = settings::is_steam_search_cacheless().unwrap_or(false);
+                            if cacheless != (self.steam_search_type == SteamSearchType::CACHELESS) {
+                                match settings::update_steam_search_cacheless(
+                                    self.steam_search_type == SteamSearchType::CACHELESS,
+                                ) {
+                                    Ok(_) => {
+                                        settings_updated = true;
+                                        self.logger.info(
+                                            Screen::Settings,
+                                            &format!(
+                                                "Steam search type set to {}",
+                                                self.steam_search_type
+                                            ),
+                                        )
+                                    }
+                                    Err(e) => {
+                                        err_msg.push_str("Failed to set steam search type");
+                                        self.logger.error(
+                                            Screen::Settings,
+                                            &format!(
+                                                "Could not set steam search type due to {}",
+                                                e
+                                            ),
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
-                    match properties::set_test_mode(self.test_mode) {
-                        Ok(_) => (),
-                        Err(_) => err_msg.push_str("Failed to set test mode, "),
-                    };
-                    if err_msg.is_empty() {
-                        self.logger
-                            .info(Screen::Settings, "Saving general settings");
-                        self.dialog_type = DialogType::Option;
-                    } else {
-                        self.logger.error(
-                            Screen::Settings,
-                            &format!("Saving general settings failed: {}", err_msg),
-                        );
-                        self.dialog_type = DialogType::Message;
-                        self.message_status = LogLevel::ERROR.to_string();
-                        self.message_details = err_msg.replace(", ", "\n");
-                    }
-                } else if self.settings_page == Page::Email {
-                    let mut err_msg = String::new();
-                    if !self.recipient_email.is_empty() {
-                        match properties::set_recipient(&self.recipient_email) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set recipient email, "),
-                        };
-                    }
-                    let smtp_port = self.smtp_port.parse::<u16>().unwrap_or(0);
-                    if smtp_port != 0
-                        || !self.smtp_host.is_empty()
-                        || !self.smtp_email.is_empty()
-                        || !self.smtp_user.is_empty()
-                        || !self.smtp_password.is_empty()
-                    {
-                        match properties::set_stmp_vars(
-                            self.smtp_host.clone(),
-                            smtp_port,
-                            self.smtp_email.clone(),
-                            self.smtp_user.clone(),
-                            self.smtp_password.clone(),
-                        ) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set stmp vars, "),
-                        };
-                    }
-                    if err_msg.is_empty() {
-                        self.logger.info(Screen::Settings, "Saving email settings");
-                        self.dialog_type = DialogType::Option;
-                    } else {
-                        self.logger.error(
-                            Screen::Settings,
-                            &format!("Saving email settings failed: {}", err_msg),
-                        );
-                        self.dialog_type = DialogType::Message;
-                        self.message_status = LogLevel::ERROR.to_string();
-                        self.message_details = err_msg.replace(", ", "\n");
-                    }
-                } else if self.settings_page == Page::Stores(GameStore::STEAM) {
-                    let mut err_msg = String::new();
-                    if !self.steam_api_key.is_empty() {
-                        match properties::set_steam_api_key(self.steam_api_key.clone()) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set steam api key, "),
-                        };
-                    }
-                    match settings::update_steam_search_cacheless(
-                        self.steam_search_type == SteamSearchType::CACHELESS,
-                    ) {
-                        Ok(_) => self.logger.info(
-                            Screen::Settings,
-                            &format!("Steam search type set to {}", self.steam_search_type),
-                        ),
-                        Err(e) => {
-                            err_msg.push_str("Failed to set steam search type");
-                            self.logger.error(
-                                Screen::Settings,
-                                &format!("Could not set steam search type due to {}", e),
-                            );
-                        }
-                    }
-                    if err_msg.is_empty() {
-                        self.logger.info(Screen::Settings, "Saving Steam settings");
-                        self.dialog_type = DialogType::Option;
-                    } else {
-                        self.logger.error(
-                            Screen::Settings,
-                            &format!("Saving Steam settings failed: {}", err_msg),
-                        );
-                        self.dialog_type = DialogType::Message;
-                        self.message_status = LogLevel::ERROR.to_string();
-                        self.message_details = err_msg.replace(", ", "\n");
-                    }
                 }
-                self.show_dialog = true;
+                self.show_dialog = settings_updated || !err_msg.is_empty();
+                if err_msg.is_empty() {
+                    if settings_updated {
+                        self.logger.info(
+                            Screen::Settings,
+                            &format!("Saving {} settings", self.settings_page),
+                        );
+                        self.dialog_type = DialogType::Option;
+                    } else {
+                        self.dialog_type = DialogType::None;
+                    }
+                } else {
+                    self.logger.error(
+                        Screen::Settings,
+                        &format!("Saving {} settings failed: {}", self.settings_page, err_msg),
+                    );
+                    self.dialog_type = DialogType::Message;
+                    self.message_status = LogLevel::ERROR.to_string();
+                    self.message_details = err_msg.replace(", ", "\n");
+                }
                 Task::none()
             }
             MainMessage::SendEmailResult(result) => {

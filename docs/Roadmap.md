@@ -13,13 +13,13 @@
     - [ ] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
 - Bugs/Fixes
   - General
-    - [ ] Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
     - [X] Migrate from chrono (unmaintained) -> jiff crate
   - Application
     - [X] Add message dialog for failure for updating cache (Steam settings)
     - [X] Add message dialog for failed storefront calls
     - [X] Add feedback message to Prune all logs button in Settings
     - [X] Don't allow user to click `Add Threshold` if skip store count is equivalent to user selection count
+    - [X] Only update settings if needed values changed (currently always update)
   - Command Line
     - [X] When getting Steam sales a failed batch loses the entire batch’s results (if the initial call succeeds it should only fail what couldn't be retrieved)
 - Testing:
@@ -66,13 +66,13 @@
       - Add versioning for settings and threshold files. Add mapper to update to newer versions.
 - Bugs/Fixes
   - General
+    - Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
     - Performance
       - Configure redirects when needed (may not be needed)
       - Add response size limits to HTTP calls
       - Add limits to fuzzy search inputs
   - Application  
     - Add functionality to get and set a debug level (value should be store in settings file)
-    - Only update settings if needed (currently always update)
 - Testing
   - In Scope
     - Mock api calls for user commands (check prices) → may need to moved out to later
