@@ -1,4 +1,4 @@
-use iced::widget::image::Handle;
+use iced::widget::image::{Allocation, Handle};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -10,7 +10,6 @@ use stores::search::provider::{SearchError, SearchProvider};
 use types::internal::{data::SaleInfo, store::GameStore};
 
 use crate::app::types::StoreFailures;
-use crate::utils::file_utils::load_url_image_with_fallback;
 
 pub static SALES_FAILURE_SEPARATOR: &str = "; ";
 
@@ -24,6 +23,7 @@ pub struct StoreSale {
     pub alias: String,
     pub game_id: String,
     pub icon_handler: Option<Handle>,
+    pub icon_allocation: Option<Allocation>,
 }
 
 #[derive(Debug, Clone)]
@@ -252,7 +252,7 @@ pub fn compare_prices(store_sales: &[StoreSale]) -> Vec<SaleInfoCompare> {
     compiled_sales
 }
 
-async fn has_desired_sale_price(
+fn has_desired_sale_price(
     store_type: GameStore,
     store_id: &str,
     info: SaleInfo,
@@ -260,13 +260,13 @@ async fn has_desired_sale_price(
     alias: String,
 ) -> Option<StoreSale> {
     if desired_price >= info.current_price {
-        let icon_handler = Some(load_url_image_with_fallback(&info.icon_link).await);
         Some(StoreSale {
             store: store_type,
             info,
             alias,
             game_id: format!("{}_{}", store_type.get_id(), store_id),
-            icon_handler,
+            icon_handler: None,
+            icon_allocation: None,
         })
     } else {
         None
@@ -302,8 +302,7 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                     info,
                     desired_price,
                     alias,
-                )
-                .await;
+                );
                 Ok(sale)
             });
             tasks.push((GameStore::STEAM, task));
@@ -332,8 +331,7 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                     info,
                     desired_price,
                     alias,
-                )
-                .await;
+                );
                 Ok(sale)
             });
             tasks.push((GameStore::GOOD_OLD_GAMES, task));
@@ -361,8 +359,7 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                     info,
                     desired_price,
                     alias,
-                )
-                .await;
+                );
                 Ok(sale)
             });
             tasks.push((GameStore::MICROSOFT_STORE_PC, task));

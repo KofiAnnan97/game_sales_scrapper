@@ -69,7 +69,7 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
         (container(text("Actions")), actions_menu)
     )
     .spacing(7.0)
-    .padding(Padding::new(4.0))
+    .padding(Padding::new(5.0))
     .draw_path(menu::DrawPath::Backdrop)
     .style(|theme, status| {
         let mut style = menu_bar::primary(theme, status);
@@ -97,7 +97,16 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
     let mut visible_tabs_count: u32 = 0;
 
     let tab_bar = {
-        let mut bar = row![];
+        let mut bar = if !&app.view_bar.is_empty() {
+            row![cw::closable_window_button(
+                "General",
+                MainMessage::OpenBaseView.into(),
+                None,
+                app.active_view == View::Base
+            )]
+        } else {
+            row![]
+        };
         for view in app.view_bar.iter() {
             if view == &View::Settings {
                 bar = bar.push(cw::closable_window_button(
@@ -159,20 +168,13 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
             ..Default::default()
         }),
         if visible_tabs_count > 0 {
-            column![
-                row![
-                    cw::closable_window_button(
-                        "General",
-                        MainMessage::OpenBaseView.into(),
-                        None,
-                        app.active_view == View::Base
-                    ),
-                    tab_bar
-                ],
-                container(iced::widget::rule::horizontal(2))
-            ]
+            container(column![
+                tab_bar.padding(0),
+                iced::widget::rule::horizontal(2)
+            ])
+            .padding(Padding::new(0.0))
         } else {
-            column![tab_bar]
+            container(tab_bar)
         },
         container(right_pane).width(Length::Fill).padding(5),
     ]

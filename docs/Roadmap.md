@@ -10,7 +10,7 @@
     - [ ] ~~- Implement remove alias functionality (use to exist in the update alias logic)~~
   - Application
     - [X] For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
-    - [ ] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
+    - [X] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
 - Bugs/Fixes
   - General
     - [X] Migrate from chrono (unmaintained) -> jiff crate
