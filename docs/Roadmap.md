@@ -22,6 +22,7 @@
     - [X] Only update settings if needed values changed (currently always update)
   - Command Line
     - [X] When getting Steam sales a failed batch loses the entire batch’s results (if the initial call succeeds it should only fail what couldn't be retrieved)
+    - [X] Don't update searching store loading animation when selected store count changes
 - Testing:
   - [X] Update temp setup to recover if a test panics so other tests do not fail as well.
   - [X] Add test for setting json changes
@@ -43,7 +44,9 @@
       - Epic Game Store
     - Steam search
       - Consolidate the search_by_keyphrase() and search_by_keyphrase_cacheless() into one function
-  - Application  
+  - Application
+    - Allow user to remove the store id in Thresholds tab 
+      - Give user ability to for correct store id after removal
     - New Features (for release 0.4.0)
       - Add automated pruning through a scheduler (Logging Settings)
       - Add auto advance to the next store as a togglable option when a radial button is selected

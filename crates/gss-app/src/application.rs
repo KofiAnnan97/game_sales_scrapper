@@ -595,7 +595,7 @@ impl App {
                         &self.search_results_by_store[self.current_store_search_idx];
                     self.logger.info(
                         Screen::Search,
-                        &format!("Viewing results from {}", store_id),
+                        &format!("Viewing results from {}", store_id.get_name()),
                     );
                 }
                 Task::none()

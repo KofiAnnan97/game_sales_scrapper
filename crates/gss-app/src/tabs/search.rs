@@ -11,7 +11,7 @@ use crate::components::custom_widgets as cw;
 
 pub fn search_tab(app: &App) -> Element<'_, Message> {
     let current_store_idx: usize = if app.pending_searches > 0 {
-        app.selected_stores.len() - app.pending_searches + 1
+        app.search_results_by_store.len() - app.pending_searches + 1
     } else {
         0
     };
@@ -19,7 +19,7 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
     let search_index = format!(
         "Searching Stores({}/{})",
         current_store_idx,
-        app.selected_stores.len()
+        app.search_results_by_store.len()
     );
 
     let search_loading =

@@ -1,6 +1,7 @@
 use iced::widget::image::{Allocation, Handle};
 use std::collections::HashMap;
 use std::sync::Arc;
+use tokio::task::JoinHandle;
 
 use errors::api::ApiError;
 use notifications::email;
@@ -15,6 +16,7 @@ pub static SALES_FAILURE_SEPARATOR: &str = "; ";
 
 type StoreSaleOption = Option<StoreSale>;
 type FetchError = SearchError<ApiError>;
+type SaleJoinHandle = JoinHandle<Result<StoreSaleOption, FetchError>>;
 
 #[derive(Debug, Clone)]
 pub struct StoreSale {
@@ -63,6 +65,7 @@ impl SalesCache {
 pub struct SalesFetchResult {
     pub sales: Vec<StoreSale>,
     pub failures: HashMap<GameStore, StoreFailures>,
+    pub failed_games: HashMap<GameStore, Vec<String>>,
     pub errors: Vec<String>,
     pub attempted_lookups: usize,
 }
@@ -100,12 +103,21 @@ impl SalesFetchResult {
                         if failures.task > 0 {
                             causes.push_str(&format!(", {} task", failures.task));
                         }
-                        format!(
+                        let mut summary = format!(
                             "{}: {} game(s) failed ({})",
                             store.get_name(),
                             total,
-                            causes
-                        )
+                            causes,
+                        );
+                        let games = self.failed_games.get(&store).cloned().unwrap_or_default();
+                        if !games.is_empty() {
+                            let mut games_str = String::new();
+                            games
+                                .iter()
+                                .for_each(|f| games_str.push_str(&format!("    - {}\n", f)));
+                            summary.push_str(&format!("\nFailed Games:\n{}", games_str));
+                        }
+                        summary
                     })
                     .collect::<Vec<String>>()
                     .join(SALES_FAILURE_SEPARATOR),
@@ -276,14 +288,12 @@ fn has_desired_sale_price(
 pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResult, String> {
     let thresholds = thresholds::load_thresholds().map_err(|e| e.to_string())?;
 
-    let mut tasks: Vec<(
-        GameStore,
-        tokio::task::JoinHandle<Result<StoreSaleOption, FetchError>>,
-    )> = Vec::new();
+    let mut tasks: Vec<(GameStore, String, SaleJoinHandle)> = Vec::new();
 
     for game in thresholds.iter() {
         if game.steam_id != 0 {
             let steam_id = game.steam_id;
+            let title = game.title.clone();
             let alias = game.alias.clone();
             let desired_price = game.desired_price;
             let steam_provider = Arc::clone(provider);
@@ -305,7 +315,7 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                 );
                 Ok(sale)
             });
-            tasks.push((GameStore::STEAM, task));
+            tasks.push((GameStore::STEAM, title, task));
         }
     }
 
@@ -334,13 +344,14 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                 );
                 Ok(sale)
             });
-            tasks.push((GameStore::GOOD_OLD_GAMES, task));
+            tasks.push((GameStore::GOOD_OLD_GAMES, game.title.clone(), task));
         }
     }
 
     for game in thresholds.iter() {
         if !game.microsoft_store_id.is_empty() {
             let store_id = game.microsoft_store_id.clone();
+            let title = game.title.clone();
             let alias = game.alias.clone();
             let desired_price = game.desired_price;
 
@@ -362,7 +373,7 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                 );
                 Ok(sale)
             });
-            tasks.push((GameStore::MICROSOFT_STORE_PC, task));
+            tasks.push((GameStore::MICROSOFT_STORE_PC, title, task));
         }
     }
 
@@ -371,10 +382,10 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
         ..SalesFetchResult::default()
     };
 
-    for (store, result) in futures::future::join_all(
+    for (store, title, result) in futures::future::join_all(
         tasks
             .into_iter()
-            .map(|(store, task)| async move { (store, task.await) }),
+            .map(|(store, title, task)| async move { (store, title, task.await) }),
     )
     .await
     {
@@ -386,6 +397,11 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                 match failure {
                     SearchError::StoreError(e) => {
                         counts.store_call += 1;
+                        fetch_result
+                            .failed_games
+                            .entry(store)
+                            .or_default()
+                            .push(title);
                         fetch_result.errors.push(format!(
                             "{} game search failed: {}",
                             store.get_name(),
@@ -394,6 +410,11 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
                     }
                     SearchError::SemaphoreError(e) => {
                         counts.semaphore += 1;
+                        fetch_result
+                            .failed_games
+                            .entry(store)
+                            .or_default()
+                            .push(title);
                         fetch_result.errors.push(format!(
                             "{} search capacity failure: {}",
                             store.get_name(),
@@ -404,6 +425,11 @@ pub async fn get_sales(provider: &Arc<SearchProvider>) -> Result<SalesFetchResul
             }
             Err(e) => {
                 fetch_result.failures.entry(store).or_default().task += 1;
+                fetch_result
+                    .failed_games
+                    .entry(store)
+                    .or_default()
+                    .push(title);
                 fetch_result
                     .errors
                     .push(format!("{} lookup task failed: {}", store.get_name(), e));
