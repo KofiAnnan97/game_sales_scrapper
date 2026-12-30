@@ -8,6 +8,7 @@
       - [X] Application (implementation + flag)
     - [X] Add cargo deny to audit workflow
     - [ ] ~~- Implement remove alias functionality (use to exist in the update alias logic)~~
+    - [X] Add logic to update old settings files to current version (cannot read/write otherwise)
   - Application
     - [X] For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
     - [X] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)

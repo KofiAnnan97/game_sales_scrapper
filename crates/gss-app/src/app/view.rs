@@ -136,7 +136,7 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
                 visible_tabs_count += 1;
             }
         }
-        bar.padding(2)
+        bar.padding(0)
     };
 
     let settings_window: Element<'_, Message> = sttngs_view::view(app);

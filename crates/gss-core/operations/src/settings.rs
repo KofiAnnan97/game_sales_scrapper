@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::fs::{metadata, read_to_string};
 use std::path::PathBuf;
 
@@ -6,6 +6,7 @@ use constants::operations::{settings::*, versions::*};
 use errors::input::FileOperationError;
 use files::general;
 use properties;
+use types::internal::data::{SettingsDataV0, SettingsDataV1};
 use types::internal::store::GameStore;
 
 fn get_path() -> Result<String, FileOperationError> {
@@ -20,13 +21,7 @@ fn get_path() -> Result<String, FileOperationError> {
     match metadata(&path_str) {
         Ok(md) => {
             if md.len() == 0 {
-                let settings = json!({
-                    SELECTED_STORES.to_string(): [],
-                    ALIASES_ENABLED.to_string(): 1,
-                    ALLOW_ALIAS_REUSE_AFTER_CREATION.to_string(): 0,
-                    STEAM_CACHELESS: false,
-                    VERSION_TAG: SETTINGS_VER
-                });
+                let settings = serde_json::to_value(SettingsDataV1::default())?;
                 match serde_json::to_string_pretty(&settings) {
                     Ok(settings_str) => {
                         general::write_to_file(config_path.to_string(), settings_str)?
@@ -45,11 +40,28 @@ fn get_path() -> Result<String, FileOperationError> {
     Ok(path_str)
 }
 
-pub fn load_data() -> Result<Value, FileOperationError> {
+fn parse_settings(json: &str) -> Result<SettingsDataV1, FileOperationError> {
+    if let Ok(v1) = serde_json::from_str::<SettingsDataV1>(json) {
+        return Ok(v1);
+    }
+
+    // Mapping V0 -> V1
+    serde_json::from_str::<SettingsDataV0>(json)
+        .map(SettingsDataV1::from)
+        .map_err(Into::into)
+}
+
+pub fn load_data() -> Result<SettingsDataV1, FileOperationError> {
     let filepath = get_path()?;
     let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?;
-    Ok(body)
+    parse_settings(&data)
+}
+
+fn update_settings(value: &Value, err_msg: &str) -> Result<(), FileOperationError> {
+    let settings_str = serde_json::to_string_pretty(&value)?;
+    general::write_to_file(get_path()?, settings_str)
+        .map_err(|e| FileOperationError::Message(format!("{} due to {}", err_msg, e)))?;
+    Ok(())
 }
 
 pub fn get_available_stores() -> Vec<GameStore> {
@@ -57,58 +69,38 @@ pub fn get_available_stores() -> Vec<GameStore> {
 }
 
 pub fn get_selected_stores() -> Result<Vec<GameStore>, FileOperationError> {
-    let filepath = get_path()?;
     let mut stores: Vec<GameStore> = Vec::new();
-    let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?; //.expect("Get selected stores - could not convert to JSON");
-    let selected = serde_json::to_string(&body[SELECTED_STORES.to_string()])?;
-    match serde_json::from_str::<Vec<String>>(&selected) {
-        Ok(data) => {
-            for id in data.iter() {
-                if id == GameStore::STEAM.get_id() {
-                    stores.push(GameStore::STEAM);
-                } else if id == GameStore::GOOD_OLD_GAMES.get_id() {
-                    stores.push(GameStore::GOOD_OLD_GAMES);
-                } else if id == GameStore::MICROSOFT_STORE_PC.get_id() {
-                    stores.push(GameStore::MICROSOFT_STORE_PC)
-                }
-            }
+    let selected = load_data()?.selected_stores;
+    for id in selected.iter() {
+        if id == GameStore::STEAM.get_id() {
+            stores.push(GameStore::STEAM);
+        } else if id == GameStore::GOOD_OLD_GAMES.get_id() {
+            stores.push(GameStore::GOOD_OLD_GAMES);
+        } else if id == GameStore::MICROSOFT_STORE_PC.get_id() {
+            stores.push(GameStore::MICROSOFT_STORE_PC)
         }
-        Err(e) => return Err(FileOperationError::Message(format!("Error: {}", e))),
-    };
+    }
     Ok(stores)
 }
 
 pub fn get_alias_state() -> Result<bool, FileOperationError> {
-    let filepath = get_path()?;
-    let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?; //.expect("Get alias state - could not convert to JSON");
-    let alias_enabled = serde_json::to_string(&body[ALIASES_ENABLED.to_string()])?;
-    Ok(serde_json::from_str::<i32>(&alias_enabled)? == 1) // {
+    let alias_enabled = load_data()?.alias_enabled;
+    Ok(alias_enabled == 1)
 }
 
 pub fn get_alias_reuse_state() -> Result<bool, FileOperationError> {
-    let filepath = get_path()?;
-    let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?; //.expect("Get alias dup state - could not convert to JSON");
-    let allow_dups = serde_json::to_string(&body[ALLOW_ALIAS_REUSE_AFTER_CREATION.to_string()])?;
-    Ok(serde_json::from_str::<i32>(&allow_dups)? == 1) // {
+    let allow_dups = load_data()?.allow_alias_reuse_after_creation;
+    Ok(allow_dups == 1)
 }
 
 pub fn is_steam_search_cacheless() -> Result<bool, FileOperationError> {
-    let filepath = get_path()?;
-    let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?;
-    let is_cacheless = serde_json::to_string(&body[STEAM_CACHELESS.to_string()])?;
-    Ok(serde_json::from_str::<bool>(&is_cacheless)?)
+    let is_cacheless = load_data()?.steam_cacheless;
+    Ok(is_cacheless)
 }
 
 pub fn get_version() -> Result<i32, FileOperationError> {
-    let filepath = get_path()?;
-    let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?;
-    let version = serde_json::to_string(&body[VERSION_TAG.to_string()])?;
-    Ok(serde_json::from_str::<i32>(&version)?)
+    let version = load_data()?.version;
+    Ok(version as i32)
 }
 
 pub fn is_up_to_date() -> Result<bool, FileOperationError> {
@@ -118,23 +110,12 @@ pub fn is_up_to_date() -> Result<bool, FileOperationError> {
 
 pub fn update_selected_stores(selected: Vec<GameStore>) -> Result<(), FileOperationError> {
     let mut settings = load_data()?;
-    let selected_stores =
-        settings
-            .get_mut(SELECTED_STORES.to_string())
-            .ok_or(FileOperationError::Message(format!(
-                "Missing '{}' in settings",
-                SELECTED_STORES
-            )))?;
     let mut unique_stores: Vec<String> =
         selected.iter().map(|store| store.get_id().into()).collect();
     unique_stores.dedup();
-    *selected_stores = json!(unique_stores);
-    let settings_str = serde_json::to_string_pretty(&settings)?;
-    general::write_to_file(
-        get_path()?,
-        settings_str, //.expect("Cannot update store search settings"),
-    )?;
-    Ok(())
+    settings.selected_stores = unique_stores;
+    let settings_val = serde_json::to_value(settings)?;
+    update_settings(&settings_val, "Cannot update store search settings")
 }
 
 pub fn update_alias_state(is_enabled: i32) -> Result<(), FileOperationError> {
@@ -144,18 +125,9 @@ pub fn update_alias_state(is_enabled: i32) -> Result<(), FileOperationError> {
     } else {
         DISABLED_STATE
     };
-    *settings
-        .get_mut(ALIASES_ENABLED.to_string())
-        .ok_or(FileOperationError::Message(format!(
-            "Missing '{}' in settings",
-            ALIASES_ENABLED
-        )))? = json!(enabled_status);
-    let settings_str = serde_json::to_string_pretty(&settings)?;
-    general::write_to_file(
-        get_path()?,
-        settings_str, //.expect("Cannot set state of aliases"),
-    )?;
-    Ok(())
+    settings.alias_enabled = enabled_status as u32;
+    let settings_val = serde_json::to_value(settings)?;
+    update_settings(&settings_val, "Cannot set state of aliases")
 }
 
 pub fn update_alias_reuse_state(is_enabled: i32) -> Result<(), FileOperationError> {
@@ -165,52 +137,23 @@ pub fn update_alias_reuse_state(is_enabled: i32) -> Result<(), FileOperationErro
     } else {
         DISABLED_STATE
     };
-    *settings
-        .get_mut(ALLOW_ALIAS_REUSE_AFTER_CREATION.to_string())
-        .ok_or(FileOperationError::Message(format!(
-            "Missing '{}' in settings",
-            ALLOW_ALIAS_REUSE_AFTER_CREATION
-        )))? = json!(enabled_status);
-    let settings_str = serde_json::to_string_pretty(&settings);
-    general::write_to_file(
-        get_path()?,
-        settings_str.expect("Cannot set state of alias duplicates"),
-    )?;
-    Ok(())
+    settings.allow_alias_reuse_after_creation = enabled_status as u32;
+    let settings_val = serde_json::to_value(&settings)?;
+    update_settings(&settings_val, "Cannot set state of alias duplicates")
 }
 
 pub fn update_steam_search_cacheless(is_enabled: bool) -> Result<(), FileOperationError> {
     let mut settings = load_data()?;
-    *settings
-        .get_mut(STEAM_CACHELESS.to_string())
-        .ok_or(FileOperationError::Message(format!(
-            "Missing '{}' in settings",
-            STEAM_CACHELESS
-        )))? = json!(is_enabled);
-    let settings_str = serde_json::to_string_pretty(&settings);
-    general::write_to_file(
-        get_path()?,
-        settings_str.expect("Cannot set state for steam search type"),
-    )?;
-    Ok(())
+    settings.steam_cacheless = is_enabled;
+    let settings_val = serde_json::to_value(&settings)?;
+    update_settings(&settings_val, "Cannot set state for steam search type")
 }
 
 pub fn clear_selected_stores() -> Result<(), FileOperationError> {
     let mut settings = load_data()?;
-    let selected_stores =
-        settings
-            .get_mut(SELECTED_STORES.to_string())
-            .ok_or(FileOperationError::Message(format!(
-                "Missing '{}' in settings",
-                SELECTED_STORES
-            )))?;
-    *selected_stores = json!([]);
-    let settings_str = serde_json::to_string_pretty(&settings);
-    general::write_to_file(
-        get_path()?,
-        settings_str.expect("Cannot clear store search settings"),
-    )?;
-    Ok(())
+    settings.selected_stores.clear();
+    let settings_val = serde_json::to_value(&settings)?;
+    update_settings(&settings_val, "Cannot clear store search settings")
 }
 
 pub fn list_selected_stores() -> Result<(), FileOperationError> {
