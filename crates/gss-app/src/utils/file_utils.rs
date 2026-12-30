@@ -34,7 +34,7 @@ async fn load_file(path: impl Into<PathBuf>) -> Result<(PathBuf, Arc<String>), E
 
 pub async fn load_image_from_url(url: &str) -> Result<Handle, reqwest::Error> {
     let bytes = reqwest::get(url).await?.bytes().await?;
-    Ok(Handle::from_bytes(bytes.to_vec()))
+    Ok(Handle::from_bytes(bytes))
 }
 
 pub async fn load_url_image_with_fallback(url: &str) -> Handle {
@@ -48,6 +48,6 @@ pub async fn load_url_image_with_fallback(url: &str) -> Handle {
     .unwrap_or_else(fallback_image)
 }
 
-fn fallback_image() -> Handle {
+pub fn fallback_image() -> Handle {
     Handle::from_bytes(NO_IMAGE.to_vec())
 }

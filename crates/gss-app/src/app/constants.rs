@@ -19,3 +19,7 @@ pub const DEFAULT_ENTRIES_PER_WINDOW: usize = DEFAULT_LOGS_PER_PAGE * DEFAULT_PA
 // Fun Icons
 pub const CLOSED_EYES: &str = ">_<";
 pub const OPEN_EYES: &str = "0_0";
+
+// Images
+pub const DEFAULT_IMG_HEIGHT: f32 = 100.0;
+pub const DEFAULT_SPINNER_SIZE: f32 = 6.0;

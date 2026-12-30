@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+// DATA IN TRANSIT
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct SaleInfo {
     pub icon_link: String,
@@ -32,4 +34,49 @@ pub struct GameThreshold {
     pub microsoft_store_id: String,
     pub currency: String,
     pub desired_price: f64,
+}
+
+// DATA AT REST
+
+// Version 0
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct SettingsDataV0 {
+    pub alias_enabled: u32,
+    pub allow_alias_reuse_after_creation: u32,
+    pub selected_stores: Vec<String>,
+}
+
+// Version 1
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SettingsDataV1 {
+    pub alias_enabled: u32,
+    pub allow_alias_reuse_after_creation: u32,
+    pub selected_stores: Vec<String>,
+    pub steam_cacheless: bool,
+    pub version: u32,
+}
+
+impl Default for SettingsDataV1 {
+    fn default() -> Self {
+        Self {
+            alias_enabled: 1,
+            allow_alias_reuse_after_creation: 0,
+            selected_stores: Vec::new(),
+            steam_cacheless: false,
+            version: 1,
+        }
+    }
+}
+
+impl From<SettingsDataV0> for SettingsDataV1 {
+    fn from(value: SettingsDataV0) -> Self {
+        SettingsDataV1 {
+            alias_enabled: value.alias_enabled,
+            allow_alias_reuse_after_creation: value.allow_alias_reuse_after_creation,
+            selected_stores: value.selected_stores,
+            ..Default::default()
+        }
+    }
 }

@@ -8,19 +8,22 @@
       - [X] Application (implementation + flag)
     - [X] Add cargo deny to audit workflow
     - [ ] ~~- Implement remove alias functionality (use to exist in the update alias logic)~~
+    - [X] Add logic to update old settings files to current version (cannot read/write otherwise)
   - Application
     - [X] For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
-    - [ ] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
+    - [X] Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
 - Bugs/Fixes
   - General
-    - [ ] Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
+    - [X] Migrate from chrono (unmaintained) -> jiff crate
   - Application
     - [X] Add message dialog for failure for updating cache (Steam settings)
     - [X] Add message dialog for failed storefront calls
     - [X] Add feedback message to Prune all logs button in Settings
-    - [ ] Don't allow user to click `Add Threshold` if skip store count is equivalent to selected store count
+    - [X] Don't allow user to click `Add Threshold` if skip store count is equivalent to user selection count
+    - [X] Only update settings if needed values changed (currently always update)
   - Command Line
     - [X] When getting Steam sales a failed batch loses the entire batch’s results (if the initial call succeeds it should only fail what couldn't be retrieved)
+    - [X] Don't update searching store loading animation when selected store count changes
 - Testing:
   - [X] Update temp setup to recover if a test panics so other tests do not fail as well.
   - [X] Add test for setting json changes
@@ -42,7 +45,9 @@
       - Epic Game Store
     - Steam search
       - Consolidate the search_by_keyphrase() and search_by_keyphrase_cacheless() into one function
-  - Application  
+  - Application
+    - Allow user to remove the store id in Thresholds tab 
+      - Give user ability to for correct store id after removal
     - New Features (for release 0.4.0)
       - Add automated pruning through a scheduler (Logging Settings)
       - Add auto advance to the next store as a togglable option when a radial button is selected
@@ -65,14 +70,13 @@
       - Add versioning for settings and threshold files. Add mapper to update to newer versions.
 - Bugs/Fixes
   - General
-    - Migrate from chrono (unmaintained) -> time crate
+    - Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
     - Performance
       - Configure redirects when needed (may not be needed)
       - Add response size limits to HTTP calls
       - Add limits to fuzzy search inputs
   - Application  
     - Add functionality to get and set a debug level (value should be store in settings file)
-    - Only update settings if needed (currently always update)
 - Testing
   - In Scope
     - Mock api calls for user commands (check prices) → may need to moved out to later
