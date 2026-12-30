@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 // DATA IN TRANSIT
 
@@ -25,7 +26,7 @@ pub struct SimpleAliasedGameThreshold {
     pub price: f64,
 }
 
-#[derive(Deserialize, Serialize, Debug)]
+#[derive(Deserialize, Serialize, Debug, Default)]
 pub struct GameThreshold {
     pub title: String,
     pub alias: String,
@@ -46,6 +47,13 @@ pub struct SettingsDataV0 {
     pub allow_alias_reuse_after_creation: u32,
     pub selected_stores: Vec<String>,
 }
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct ThresholdDataV0 {
+    pub alias_map: HashMap<String, Vec<String>>,
+    pub thresholds: Vec<GameThreshold>,
+}
+
 
 // Version 1
 
