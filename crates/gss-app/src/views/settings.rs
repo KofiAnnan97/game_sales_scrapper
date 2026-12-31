@@ -1,16 +1,20 @@
-use constants::icons::{DOWN_ARROW, LEFT_ARROW};
 use iced::widget::{
     Button, Checkbox, Column, Scrollable, TextInput, button, center, column, container, pick_list,
     row, stack, text,
 };
 use iced::{Element, Length};
+use std::fmt::Display;
+
+use constants::icons::{DOWN_ARROW, LEFT_ARROW};
+use stores::pc::steam::SteamSearchType;
 use types::internal::store::GameStore;
 
-use crate::app::constants::LOADING_FRAMES_SIZE;
+use crate::app::constants::{CLOSED_EYES, LOADING_FRAMES_SIZE, OPEN_EYES};
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
-use crate::components::custom_styles::{self as cs, backdrop, highlight_on_click_style};
-use crate::components::custom_widgets::{message_dialog, text_loading_indicator};
+use crate::app::types::DialogType;
+use crate::components::custom_styles as cs;
+use crate::components::custom_widgets as cw;
 use crate::utils::log_utils::LogLevel;
 use crate::views::logs::LoggingMessage;
 
@@ -21,6 +25,20 @@ pub enum Page {
     // Customize,
     Logging,
     Stores(GameStore),
+}
+
+impl Display for Page {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Page::General => write!(f, "General"),
+            Page::Email => write!(f, "Email"),
+            Page::Logging => write!(f, "Logging"),
+            Page::Stores(game_store) => match game_store {
+                GameStore::STEAM => write!(f, "{}", GameStore::STEAM),
+                _ => write!(f, "NOT IMPLEMENTED"),
+            },
+        }
+    }
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -40,7 +58,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             button(text(format!("{}Steam", " ".repeat(8))))
                 .on_press(MainMessage::PageSelected(Page::Stores(GameStore::STEAM)).into())
                 .width(Length::Fill)
-                .style(|theme, status| highlight_on_click_style(
+                .style(|theme, status| cs::highlight_on_click_style(
                     theme,
                     status,
                     app.settings_page == Page::Stores(GameStore::STEAM)
@@ -52,7 +70,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         button(text("General"))
             .on_press(MainMessage::PageSelected(Page::General).into())
             .width(Length::Fill)
-            .style(|theme, status| highlight_on_click_style(
+            .style(|theme, status| cs::highlight_on_click_style(
                 theme,
                 status,
                 app.settings_page == Page::General
@@ -60,7 +78,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         button(text("Email"))
             .on_press(MainMessage::PageSelected(Page::Email).into())
             .width(Length::Fill)
-            .style(|theme, status| highlight_on_click_style(
+            .style(|theme, status| cs::highlight_on_click_style(
                 theme,
                 status,
                 app.settings_page == Page::Email
@@ -68,7 +86,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         button(text("Logging"))
             .on_press(MainMessage::PageSelected(Page::Logging).into())
             .width(Length::Fill)
-            .style(|theme, status| highlight_on_click_style(
+            .style(|theme, status| cs::highlight_on_click_style(
                 theme,
                 status,
                 app.settings_page == Page::Logging
@@ -76,7 +94,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         // button(text("Customize"))
         //     .on_press(MainMessage::PageSelected(Page::Customize).into())
         //     .width(Length::Fill)
-        //     .style(|theme, status| highlight_on_click_style(theme, status, app.settings_page == Page::Customize)),
+        //     .style(|theme, status| cs::highlight_on_click_style(theme, status, app.settings_page == Page::Customize)),
         stores_subsection,
     ]
     .spacing(8)
@@ -106,19 +124,31 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     let content = column![body,].width(Length::Fill).height(Length::Fill);
 
-    if app.show_dialog {
-        stack![
+    match app.dialog_type {
+        DialogType::None => content.into(),
+        DialogType::Message => stack![
             content,
-            backdrop(MainMessage::HideDialog.into()),
-            center(message_dialog(
-                "INFO",
-                "Settings were saved successfully.",
+            cs::backdrop(MainMessage::HideDialog.into()),
+            center(cw::message_dialog(
+                &app.message_status,
+                &app.message_details,
                 MainMessage::CloseSettings.into()
             ))
         ]
-        .into()
-    } else {
-        content.into()
+        .into(),
+        DialogType::Option => stack![
+            content,
+            cs::backdrop(MainMessage::HideDialog.into()),
+            center(cw::option_dialog(
+                &app.message_status,
+                &app.message_details,
+                "Continue",
+                MainMessage::HideDialog.into(),
+                "Close Settings",
+                MainMessage::CloseSettings.into()
+            ))
+        ]
+        .into(),
     }
 }
 
@@ -276,9 +306,9 @@ fn email_settings(app: &App) -> Element<'_, Message> {
                     .padding(5)
                     .width(Length::Fill),
                 Button::new(cs::bold_text(if app.reveal_sensitive_data {
-                    "0_0"
+                    OPEN_EYES
                 } else {
-                    ">_<"
+                    CLOSED_EYES
                 }))
                 .on_press(MainMessage::ToggleSensitiveData().into())
                 .padding(4),
@@ -334,7 +364,7 @@ fn logging_settings(app: &App) -> Element<'_, Message> {
 }
 
 fn steam_settings(app: &App) -> Element<'_, Message> {
-    let cache_loading = text_loading_indicator(
+    let cache_loading = cw::text_loading_indicator(
         "Retrieve games to cache",
         app.caching_loading_frame,
         LOADING_FRAMES_SIZE,
@@ -354,7 +384,7 @@ fn steam_settings(app: &App) -> Element<'_, Message> {
         .spacing(10)
     };
 
-    let content = column![
+    let mut content = column![
         row![
             text("Steam API key"),
             TextInput::new("Enter Steam API key", &app.steam_api_key)
@@ -363,17 +393,30 @@ fn steam_settings(app: &App) -> Element<'_, Message> {
                 .padding(5)
                 .width(Length::Fill),
             Button::new(cs::bold_text(if app.reveal_sensitive_data {
-                "0_0"
+                OPEN_EYES
             } else {
-                ">_<"
+                CLOSED_EYES
             }))
             .on_press(MainMessage::ToggleSensitiveData().into())
             .padding(4),
         ]
         .spacing(4),
-        cache_button_with_msg,
+        row![
+            text("Search type: "),
+            pick_list(
+                SteamSearchType::OPTIONS,
+                Some(app.steam_search_type),
+                |search_type| MainMessage::SteamSearchTypeChanged(search_type).into()
+            ),
+        ]
+        .padding(4)
+        .spacing(4),
     ]
     .spacing(8);
+
+    if app.steam_search_type == SteamSearchType::CACHED {
+        content = content.push(cache_button_with_msg);
+    }
 
     let scrollable_content = Scrollable::new(content).height(Length::Fill);
 

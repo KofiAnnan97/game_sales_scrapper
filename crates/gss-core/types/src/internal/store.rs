@@ -64,5 +64,6 @@ impl Display for GameStore {
 #[derive(Debug, Clone)]
 pub enum StorePriceResult {
     Success(Vec<SaleInfo>),
+    Partial(Vec<SaleInfo>, Vec<String>),
     Error(String),
 }

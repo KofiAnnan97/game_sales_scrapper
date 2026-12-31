@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+use stores::pc::steam::SteamSearchType;
 use tokio::sync::Semaphore;
 
 use files::csv;
@@ -13,9 +14,9 @@ use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::{DEFAULT_CONCURRENCY_LIMIT, GameStore};
 
 use crate::app::constants::{LOADING_FRAMES_SIZE, SKIP_STORE_SELECTION};
-use crate::app::enums::{SortColumn, SortOrder, Tab, View};
 use crate::app::message::{MainMessage, Message};
 use crate::app::state::App;
+use crate::app::types::{DialogType, SortColumn, SortOrder, Tab, View};
 use crate::app::view::view as main_view;
 use crate::tabs::thresholds as thrshlds_view;
 use crate::utils::actions_utils::{send_sales_email, update_cache};
@@ -51,6 +52,11 @@ impl App {
             alias_reuse_enabled: settings::get_alias_reuse_state().unwrap_or(false),
             reveal_sensitive_data: false,
             steam_api_key: properties::get_steam_api_key(false).unwrap_or_default(),
+            steam_search_type: if settings::is_steam_search_cacheless().unwrap_or(false) {
+                SteamSearchType::CACHELESS
+            } else {
+                SteamSearchType::CACHED
+            },
             recipient_email: properties::get_recipient().unwrap_or_default(),
             smtp_host: properties::get_smtp_host().unwrap_or_default(),
             smtp_port: properties::get_smtp_port().unwrap_or(0).to_string(),
@@ -63,7 +69,7 @@ impl App {
             // TODO: Add auto advance to settings under app
             auto_advance_enabled: false,
             // TODO: get current default value or return DEBUG
-            default_log_level: "DEBUG".into(),
+            default_log_level: LogLevel::DEBUG.to_string(),
             // Search
             search_provider: SearchProvider::new(DEFAULT_CONCURRENCY_LIMIT).unwrap_or_else(|_| {
                 SearchProvider {
@@ -75,6 +81,7 @@ impl App {
             add_alias: String::new(),
             add_price: String::new(),
             search_results_by_store: Vec::new(),
+            search_failures: HashMap::new(),
             current_store_search_idx: 0,
             selected_results_by_store: HashMap::new(),
             is_search_in_progress: false,
@@ -86,7 +93,7 @@ impl App {
             bulk_simple_threshs: Vec::new(),
             bulk_search_index: 0,
             bulk_search_used: false,
-            thresholds: thresholds::load_thresholds().unwrap_or_default(),
+            thresholds: Vec::new(),
             threshold_alias_edits: Vec::new(),
             threshold_price_edits: Vec::new(),
             threshold_sort_column: None,
@@ -98,12 +105,14 @@ impl App {
             settings_page: Page::General,
             store_settings_expanded: false,
             //Logging view variables
-            status_message: String::from("Ready"),
+            dialog_type: DialogType::None,
+            message_status: String::from("Ready"),
             message_details: String::new(),
             manual_prune_window: None,
             manual_prune_open: false,
         };
 
+        app.get_thresholds();
         app.sync_threshold_edits();
         (app, task.map(|id| MainMessage::MainWindowOpened(id).into()))
     }
@@ -178,7 +187,8 @@ impl App {
                     Err(e) => {
                         let err_msg = format!("Could not update select stores due to {}", e);
                         self.logger.error(Screen::Search, &err_msg);
-                        self.status_message = LogLevel::ERROR.to_string();
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
                         self.message_details = err_msg;
                         self.show_dialog = true;
                     }
@@ -196,7 +206,8 @@ impl App {
                     Err(e) => {
                         let err_msg = format!("Alias enabled could not be set due to {}", e);
                         self.logger.error(Screen::Search, &err_msg);
-                        self.status_message = LogLevel::ERROR.to_string();
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
                         self.message_details = err_msg;
                         self.show_dialog = true;
                     }
@@ -213,7 +224,8 @@ impl App {
                     Err(e) => {
                         let err_msg = format!("Alias reuse could not be update due to {}", e);
                         self.logger.error(Screen::Settings, &err_msg);
-                        self.status_message = LogLevel::ERROR.to_string();
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
                         self.message_details = err_msg;
                         self.show_dialog = true;
                     }
@@ -232,8 +244,7 @@ impl App {
                 }
                 self.active_view = View::Settings;
                 self.settings_page = Page::General;
-                self.status_message.clear();
-                self.message_details.clear();
+                self.reset_dialog_state();
                 self.logger
                     .debug(Screen::Settings, "Switching to Settings view");
                 Task::none()
@@ -317,6 +328,10 @@ impl App {
                 self.steam_api_key = value;
                 Task::none()
             }
+            MainMessage::SteamSearchTypeChanged(value) => {
+                self.steam_search_type = value;
+                Task::none()
+            }
             MainMessage::RecipientEmailChanged(value) => {
                 self.recipient_email = value;
                 Task::none()
@@ -376,7 +391,8 @@ impl App {
                     Err(e) => {
                         let err_msg = format!("Could not set all stores due to {}", e);
                         self.logger.error(Screen::Search, &err_msg);
-                        self.status_message = LogLevel::ERROR.to_string();
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
                         self.message_details = err_msg;
                         self.show_dialog = true;
                     }
@@ -390,7 +406,8 @@ impl App {
                     Err(e) => {
                         let err_msg = format!("Could not clear stores due to {}", e);
                         self.logger.error(Screen::Search, &err_msg);
-                        self.status_message = LogLevel::ERROR.to_string();
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
                         self.message_details = err_msg;
                         self.show_dialog = true;
                     }
@@ -419,7 +436,6 @@ impl App {
                             self.bulk_simple_threshs =
                                 csv::parse_game_prices_from_str(&data).unwrap_or_default();
                             self.bulk_search_index = 0;
-                            self.bulk_search_used = !self.bulk_simple_threshs.is_empty();
                             if self.bulk_simple_threshs.is_empty() {
                                 log_msg = format!(
                                     "Could not convert {:?} to the Simple Game Threshold format. Check that csv file is properly formatted.",
@@ -487,27 +503,34 @@ impl App {
                 Task::none()
             }
             MainMessage::StoreSearchCompleted(game_store, result) => {
-                if let Some(entry) = self
-                    .search_results_by_store
-                    .iter_mut()
-                    .find(|(id, _)| id == &game_store)
-                {
-                    match result {
-                        Ok(list) => {
-                            entry.1 = list;
-                            self.logger.info(
+                match result {
+                    Ok(result) => {
+                        if let Some((_, store_results)) = self
+                            .search_results_by_store
+                            .iter_mut()
+                            .find(|(store, _)| *store == game_store)
+                        {
+                            *store_results = result.store_searches;
+                            self.search_failures.insert(game_store, result.failures);
+                        }
+                        self.logger.info(
+                            Screen::Search,
+                            &format!("Search completed for {}", game_store.get_name()),
+                        );
+                        if !result.errors.is_empty() {
+                            let err_msg = result.errors.join(", ");
+                            self.logger.error(
                                 Screen::Search,
-                                &format!("Search completed for {}", game_store.get_name()),
+                                &format!(
+                                    "The following errors occurred during {} search:  {}",
+                                    game_store.get_name(),
+                                    err_msg
+                                ),
                             );
                         }
-                        Err(e) => {
-                            let err_msg =
-                                format!("Search failed for {}: {:?}", game_store.get_name(), e);
-                            self.logger.error(Screen::Search, &err_msg);
-                            self.status_message = LogLevel::ERROR.to_string();
-                            self.message_details = err_msg;
-                            self.show_dialog = true;
-                        }
+                    }
+                    Err(err_msg) => {
+                        self.logger.error(Screen::Search, &err_msg);
                     }
                 }
                 if self.pending_searches > 0 {
@@ -516,6 +539,13 @@ impl App {
                 if self.pending_searches == 0 {
                     self.is_search_in_progress = false;
                     self.search_loading_frame = 0;
+
+                    if let Some(summary) = self.get_search_summary() {
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
+                        self.message_details = summary;
+                        self.show_dialog = true;
+                    }
                 }
                 Task::none()
             }
@@ -524,6 +554,7 @@ impl App {
                 self.add_price.clear();
                 self.add_alias.clear();
                 self.search_results_by_store.clear();
+                self.selected_results_by_store.clear();
                 self.bulk_search_used = false;
                 self.bulk_search_index = 0;
                 self.bulk_simple_threshs.clear();
@@ -533,23 +564,12 @@ impl App {
             MainMessage::NextStore => {
                 if self.current_store_search_idx < self.search_results_by_store.len() - 1 {
                     self.current_store_search_idx += 1;
-                    let (game_store, results) =
+                    let (game_store, _) =
                         &self.search_results_by_store[self.current_store_search_idx];
-                    if results.is_empty() {
-                        let query = self.search_query.clone();
-                        self.logger
-                            .info(Screen::Search, &format!("Search {}", game_store.get_name()));
-                        let game_store_clone = *game_store;
-                        let provider = Arc::new(self.search_provider.clone());
-                        return Task::perform(
-                            async move {
-                                perform_store_search(query, game_store_clone, &provider).await
-                            },
-                            move |result| {
-                                MainMessage::StoreSearchCompleted(game_store_clone, result).into()
-                            },
-                        );
-                    }
+                    self.logger.info(
+                        Screen::Search,
+                        &format!("Searching {}", game_store.get_name()),
+                    );
                 } else {
                     self.logger.info(Screen::Search, "Reached last store.");
                 }
@@ -562,7 +582,7 @@ impl App {
                         &self.search_results_by_store[self.current_store_search_idx];
                     self.logger.info(
                         Screen::Search,
-                        &format!("Viewing results from {}", store_id),
+                        &format!("Viewing results from {}", store_id.get_name()),
                     );
                 }
                 Task::none()
@@ -580,7 +600,8 @@ impl App {
                 };
 
                 let alias = self.add_alias.trim().to_string();
-                let mut thresholds_list = thresholds::load_thresholds().unwrap_or_default();
+                self.get_thresholds();
+                let mut thresholds_list = self.thresholds.clone();
                 let mut added_titles = HashSet::new();
                 let mut added_count = 0;
 
@@ -634,7 +655,8 @@ impl App {
                         Err(e) => {
                             let err_msg = format!("Failed to update thresholds due to {}", e);
                             self.logger.error(Screen::Thresholds, &err_msg);
-                            self.status_message = LogLevel::ERROR.to_string();
+                            self.dialog_type = DialogType::Message;
+                            self.message_status = LogLevel::ERROR.to_string();
                             self.message_details = err_msg;
                             self.show_dialog = true;
                         }
@@ -642,7 +664,7 @@ impl App {
                     added_titles.iter().for_each(|title| {
                         let _ = thresholds::update_threshold_alias(title.to_owned(), &alias);
                     });
-                    self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+                    self.get_thresholds();
                     self.sync_threshold_edits();
                     self.search_results_by_store.clear();
                     self.selected_results_by_store.clear();
@@ -664,6 +686,8 @@ impl App {
                             return self.start_game_search(self.search_query.clone());
                         }
                         self.bulk_search_used = false;
+                        self.bulk_simple_threshs.clear();
+                        self.search_query.clear();
                         self.logger
                             .info(Screen::Search, "Finished processing games from CSV file.")
                     }
@@ -674,94 +698,183 @@ impl App {
                 Task::none()
             }
             MainMessage::SaveSettings => {
-                if self.settings_page == Page::General {
-                    let mut err_msg = String::new();
-                    if !self.project_path.is_empty() && Path::new(&self.project_path).is_dir() {
-                        match properties::set_project_path(&self.project_path) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set project path, "),
+                self.message_details = "Settings were saved successfully.".into();
+                self.message_status = LogLevel::INFO.to_string();
+                let mut settings_updated = false;
+                let mut err_msg = String::new();
+                match self.settings_page {
+                    Page::General => {
+                        let mut path_type = String::new();
+                        let path = if self.test_mode {
+                            path_type.push_str("Test path");
+                            &self.test_path
+                        } else {
+                            path_type.push_str("Project path");
+                            &self.project_path
                         };
+
+                        if !path.is_empty() {
+                            if !Path::new(path).is_dir() {
+                                err_msg.push_str(&format!(
+                                    "{} must be an existing directory, ",
+                                    path_type
+                                ));
+                            } else {
+                                let path_changed = if self.test_mode {
+                                    properties::get_test_path().unwrap_or_default() != *path
+                                } else {
+                                    properties::get_project_path().unwrap_or_default() != *path
+                                };
+                                if path_changed {
+                                    let try_set_path = if self.test_mode {
+                                        properties::set_test_path(path)
+                                    } else {
+                                        properties::set_project_path(path)
+                                    };
+                                    match try_set_path {
+                                        Ok(_) => settings_updated = true,
+                                        Err(_) => err_msg
+                                            .push_str(&format!("Failed to set {}, ", path_type)),
+                                    }
+                                }
+                            }
+                        }
+                        if properties::is_testing_enabled().unwrap_or_default() != self.test_mode {
+                            match properties::set_test_mode(self.test_mode) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set test mode, "),
+                            };
+                        }
+                        if settings::get_selected_stores().unwrap_or_default()
+                            != self.selected_stores
+                        {
+                            match settings::update_selected_stores(self.selected_stores.clone()) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set selected stores, "),
+                            };
+                        }
+                        if settings::get_alias_state().unwrap_or_default() != self.alias_enabled {
+                            match settings::update_alias_state(if self.alias_enabled {
+                                1
+                            } else {
+                                0
+                            }) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set alias state, "),
+                            };
+                        }
+                        if settings::get_alias_reuse_state().unwrap_or_default()
+                            != self.alias_reuse_enabled
+                        {
+                            match settings::update_alias_reuse_state(if self.alias_reuse_enabled {
+                                1
+                            } else {
+                                0
+                            }) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set alias reuse state, "),
+                            };
+                        }
                     }
-                    if !self.test_path.is_empty() && Path::new(&self.test_path).is_dir() {
-                        match properties::set_test_path(&self.test_path) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set test path, "),
-                        };
+                    Page::Email => {
+                        if !self.recipient_email.is_empty()
+                            && properties::get_recipient().unwrap_or_default()
+                                != self.recipient_email
+                        {
+                            match properties::set_recipient(&self.recipient_email) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set recipient email, "),
+                            };
+                        }
+                        let smtp_port = self.smtp_port.parse::<u16>().unwrap_or(0);
+                        let smtp_changed = (!self.smtp_host.is_empty()
+                            && properties::get_smtp_host().unwrap_or_default() != self.smtp_host)
+                            || (smtp_port != 0
+                                && properties::get_smtp_port().unwrap_or(0) != smtp_port)
+                            || (!self.smtp_email.is_empty()
+                                && properties::get_smtp_email().unwrap_or_default()
+                                    != self.smtp_email)
+                            || (!self.smtp_user.is_empty()
+                                && properties::get_smtp_user().unwrap_or_default()
+                                    != self.smtp_user)
+                            || (!self.smtp_password.is_empty()
+                                && properties::get_smtp_pwd(false).unwrap_or_default()
+                                    != self.smtp_password);
+                        if smtp_changed {
+                            match properties::set_stmp_vars(
+                                self.smtp_host.clone(),
+                                smtp_port,
+                                self.smtp_email.clone(),
+                                self.smtp_user.clone(),
+                                self.smtp_password.clone(),
+                            ) {
+                                Ok(_) => settings_updated = true,
+                                Err(_) => err_msg.push_str("Failed to set stmp vars, "),
+                            };
+                        }
                     }
-                    match properties::set_test_mode(self.test_mode) {
-                        Ok(_) => (),
-                        Err(_) => err_msg.push_str("Failed to set test mode, "),
-                    };
-                    if err_msg.is_empty() {
-                        self.logger
-                            .info(Screen::Settings, "Saving general settings");
-                    } else {
-                        self.logger.error(
-                            Screen::Settings,
-                            &format!("Saving general settings failed: {}", err_msg),
-                        );
-                        self.status_message = LogLevel::ERROR.to_string();
-                        self.message_details = err_msg.replace(", ", "\n");
-                        self.show_dialog = true;
-                    }
-                } else if self.settings_page == Page::Email {
-                    let mut err_msg = String::new();
-                    if !self.recipient_email.is_empty() {
-                        match properties::set_recipient(&self.recipient_email) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set recipient email, "),
-                        };
-                    }
-                    let smtp_port = self.smtp_port.parse::<u16>().unwrap_or(0);
-                    if smtp_port != 0
-                        || !self.smtp_host.is_empty()
-                        || !self.smtp_email.is_empty()
-                        || !self.smtp_user.is_empty()
-                        || !self.smtp_password.is_empty()
-                    {
-                        match properties::set_stmp_vars(
-                            self.smtp_host.clone(),
-                            smtp_port,
-                            self.smtp_email.clone(),
-                            self.smtp_user.clone(),
-                            self.smtp_password.clone(),
-                        ) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set stmp vars, "),
-                        };
-                    }
-                    if !err_msg.is_empty() {
-                        self.logger.info(Screen::Settings, "Saving email settings");
-                    } else {
-                        self.logger.error(
-                            Screen::Settings,
-                            &format!("Saving email settings failed: {}", err_msg),
-                        );
-                        self.status_message = LogLevel::ERROR.to_string();
-                        self.message_details = err_msg.replace(", ", "\n");
-                        self.show_dialog = true;
-                    }
-                } else if self.settings_page == Page::Stores(GameStore::STEAM) {
-                    let mut err_msg = String::new();
-                    if !self.steam_api_key.is_empty() {
-                        match properties::set_steam_api_key(self.steam_api_key.clone()) {
-                            Ok(_) => (),
-                            Err(_) => err_msg.push_str("Failed to set steam api key, "),
-                        };
-                    }
-                    if !err_msg.is_empty() {
-                        self.logger.info(Screen::Settings, "Saving Steam settings");
-                    } else {
-                        self.logger.error(
-                            Screen::Settings,
-                            &format!("Saving Steam settings failed: {}", err_msg),
-                        );
-                        self.status_message = LogLevel::ERROR.to_string();
-                        self.message_details = err_msg.replace(", ", "\n");
-                        self.show_dialog = true;
+                    Page::Logging => {}
+                    Page::Stores(game_store) => {
+                        if game_store == GameStore::STEAM {
+                            if !self.steam_api_key.is_empty()
+                                && properties::get_steam_api_key(false).unwrap_or_default()
+                                    != self.steam_api_key
+                            {
+                                match properties::set_steam_api_key(self.steam_api_key.clone()) {
+                                    Ok(_) => settings_updated = true,
+                                    Err(_) => err_msg.push_str("Failed to set steam api key, "),
+                                };
+                            }
+                            let cacheless = settings::is_steam_search_cacheless().unwrap_or(false);
+                            if cacheless != (self.steam_search_type == SteamSearchType::CACHELESS) {
+                                match settings::update_steam_search_cacheless(
+                                    self.steam_search_type == SteamSearchType::CACHELESS,
+                                ) {
+                                    Ok(_) => {
+                                        settings_updated = true;
+                                        self.logger.info(
+                                            Screen::Settings,
+                                            &format!(
+                                                "Steam search type set to {}",
+                                                self.steam_search_type
+                                            ),
+                                        )
+                                    }
+                                    Err(e) => {
+                                        err_msg.push_str("Failed to set steam search type");
+                                        self.logger.error(
+                                            Screen::Settings,
+                                            &format!(
+                                                "Could not set steam search type due to {}",
+                                                e
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                self.show_dialog = true;
+                self.show_dialog = settings_updated || !err_msg.is_empty();
+                if err_msg.is_empty() {
+                    if settings_updated {
+                        self.logger.info(
+                            Screen::Settings,
+                            &format!("Saving {} settings", self.settings_page),
+                        );
+                        self.dialog_type = DialogType::Option;
+                    } else {
+                        self.dialog_type = DialogType::None;
+                    }
+                } else {
+                    self.logger.error(
+                        Screen::Settings,
+                        &format!("Saving {} settings failed: {}", self.settings_page, err_msg),
+                    );
+                    self.dialog_type = DialogType::Message;
+                    self.message_status = LogLevel::ERROR.to_string();
+                    self.message_details = err_msg.replace(", ", "\n");
+                }
                 Task::none()
             }
             MainMessage::SendEmailResult(result) => {
@@ -785,7 +898,8 @@ impl App {
                     Task::done(PreviewMessage::GetEmailResult(level, details).into())
                 } else {
                     self.show_dialog = true;
-                    self.status_message = level;
+                    self.dialog_type = DialogType::Message;
+                    self.message_status = level;
                     self.message_details = details;
                     Task::none()
                 }
@@ -810,7 +924,8 @@ impl App {
                     Err(err) => {
                         self.logger
                             .error(Screen::Settings, &format!("Cache update failed, {:?}", err));
-                        self.status_message = LogLevel::ERROR.to_string();
+                        self.dialog_type = DialogType::Message;
+                        self.message_status = LogLevel::ERROR.to_string();
                         self.message_details = "An issue occurred trying to cache game titles. Please check your internet connection or try again later.".into();
                         self.show_dialog = true;
                     }
@@ -851,7 +966,8 @@ impl App {
                             Err(e) => {
                                 let err_msg = format!("Failed to update threshold due to {}", e);
                                 self.logger.error(Screen::Thresholds, &err_msg);
-                                self.status_message = LogLevel::ERROR.to_string();
+                                self.dialog_type = DialogType::Message;
+                                self.message_status = LogLevel::ERROR.to_string();
                                 self.message_details = err_msg;
                                 self.show_dialog = true;
                             }
@@ -866,14 +982,15 @@ impl App {
                             Err(e) => {
                                 let err_msg = format!("Failed to update threshold due to {}", e);
                                 self.logger.error(Screen::Thresholds, &err_msg);
-                                self.status_message = LogLevel::ERROR.to_string();
+                                self.dialog_type = DialogType::Message;
+                                self.message_status = LogLevel::ERROR.to_string();
                                 self.message_details = err_msg;
                                 self.show_dialog = true;
                             }
                         }
                     }
                 }
-                self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+                self.get_thresholds();
                 self.sync_threshold_edits();
                 self.logger
                     .info(Screen::Thresholds, "Threshold row updated");
@@ -888,20 +1005,19 @@ impl App {
                     match thresholds::remove(&title) {
                         Ok(_) => self.logger.info(
                             Screen::Thresholds,
-                            &format!("Successfully removed {}", title),
+                            &format!("Successfully removed threshold for '{}'", title),
                         ),
                         Err(e) => {
                             let err_msg = format!("Failed to remove due to {}", e);
                             self.logger.error(Screen::Thresholds, &err_msg);
-                            self.status_message = LogLevel::ERROR.to_string();
+                            self.dialog_type = DialogType::Message;
+                            self.message_status = LogLevel::ERROR.to_string();
                             self.message_details = err_msg;
                             self.show_dialog = true;
                         }
                     };
-                    self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+                    self.get_thresholds();
                     self.sync_threshold_edits();
-                    self.logger
-                        .info(Screen::Thresholds, &format!("Removed threshold {}.", title));
                 }
                 Task::none()
             }
@@ -916,15 +1032,7 @@ impl App {
             }
             MainMessage::HideDialog => {
                 self.show_dialog = false;
-                self.is_caching_in_progress = true;
-
-                if self
-                    .status_message
-                    .eq_ignore_ascii_case(LogLevel::ERROR.as_str())
-                {
-                    self.message_details.clear();
-                    self.status_message.clear();
-                }
+                self.reset_dialog_state();
                 Task::none()
             }
             MainMessage::StoreSettingsExpanded(is_expanded) => {
@@ -983,7 +1091,7 @@ impl App {
         self.manual_prune_open = true;
 
         let (id, task) = window::open(window::Settings {
-            size: iced::Size::new(700.0, 500.0),
+            size: iced::Size::new(700.0, 550.0),
             position: window::Position::Centered,
             resizable: false,
             ..Default::default()
@@ -1025,8 +1133,7 @@ impl App {
                 if self.view_bar.is_empty() || !self.view_bar.contains(&View::Settings) {
                     self.view_bar.push(View::Settings);
                 }
-                self.status_message.clear();
-                self.message_details.clear();
+                self.reset_dialog_state();
                 Task::none()
             }
             PreviewMessage::SendLogEvent(level, msg) => {
@@ -1043,6 +1150,25 @@ impl App {
     fn update_logging(&mut self, message: LoggingMessage) -> Task<Message> {
         match message {
             LoggingMessage::OpenManualPrune => self.open_manual_prune(),
+            LoggingMessage::PruneCompleted(result) => {
+                self.message_details = result.summary();
+                if result.failures.is_empty() {
+                    self.message_status = LogLevel::INFO.to_string();
+                    self.logger.info(Screen::Logs, &self.message_details);
+                } else if result.deleted > 0 || result.missing > 0 {
+                    self.message_status = LogLevel::WARN.to_string();
+                    self.logger.warn(Screen::Logs, &self.message_details);
+                } else {
+                    self.message_status = LogLevel::ERROR.to_string();
+                    self.logger.error(Screen::Logs, &self.message_details);
+                }
+                self.dialog_type = if result.failures.is_empty() {
+                    DialogType::Option
+                } else {
+                    DialogType::Message
+                };
+                Task::none()
+            }
             LoggingMessage::Exit => {
                 self.active_view = View::Base;
                 self.view_bar.retain(|&view| view != View::Logs);
@@ -1054,6 +1180,7 @@ impl App {
                 self.logger.debug(Screen::Logs, "Closed Log view");
                 Task::none()
             }
+
             logging_message => self
                 .logging_view
                 .update(logging_message)
@@ -1072,6 +1199,7 @@ impl App {
                 } else if Some(id) == self.manual_prune_window {
                     self.manual_prune_open = false;
                     self.manual_prune_window = None;
+                    self.reset_dialog_state();
                     window::close(id)
                 } else {
                     Task::none()
@@ -1087,8 +1215,29 @@ impl App {
         main_view(self, window_id)
     }
 
+    pub(crate) fn view_thresholds(&self) -> Element<'_, Message> {
+        thrshlds_view::thresholds_tab(self)
+    }
+
+    fn get_thresholds(&mut self) {
+        self.thresholds = match thresholds::load_thresholds() {
+            Ok(thresholds) => thresholds,
+            Err(e) => {
+                self.dialog_type = DialogType::Message;
+                self.message_status = LogLevel::ERROR.to_string();
+                let err_msg = format!("Could not load threshold due to the following error: {}", e);
+                self.logger.error(Screen::None, &err_msg);
+                if self.message_details.is_empty() {
+                    self.message_details = err_msg;
+                }
+                self.show_dialog = true;
+                Vec::new()
+            }
+        };
+    }
+
     fn refresh_state(&mut self) {
-        self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+        self.get_thresholds();
         self.sync_threshold_edits();
         self.available_stores = settings::get_available_stores();
         self.selected_stores = settings::get_selected_stores().unwrap_or_default();
@@ -1104,6 +1253,43 @@ impl App {
         self.project_path = properties::get_project_path().unwrap_or_default();
         self.test_path = properties::get_test_path().unwrap_or_default();
         self.test_mode = properties::is_testing_enabled().unwrap_or_default();
+    }
+
+    fn reset_dialog_state(&mut self) {
+        self.dialog_type = DialogType::None;
+        self.message_status.clear();
+        self.message_details.clear();
+    }
+
+    pub fn get_search_summary(&self) -> Option<String> {
+        if self.search_failures.is_empty() {
+            None
+        } else {
+            let mut summary = String::new();
+            for (games_store, failures) in self.search_failures.iter() {
+                let total = failures.store_call + failures.semaphore + failures.task;
+                if total > 0 {
+                    let mut causes = format!(
+                        "{} store call(s), {} search capacity",
+                        failures.store_call, failures.semaphore
+                    );
+                    if failures.task > 0 {
+                        causes.push_str(&format!(", {} task", failures.task));
+                    }
+                    summary.push_str(&format!(
+                        "{} search failed: ({})\n",
+                        games_store.get_name(),
+                        causes
+                    ));
+                }
+            }
+
+            if summary.is_empty() {
+                None
+            } else {
+                Some(summary)
+            }
+        }
     }
 
     pub fn insert_threshold(
@@ -1139,10 +1325,6 @@ impl App {
         }
     }
 
-    pub(crate) fn view_thresholds(&self) -> Element<'_, Message> {
-        thrshlds_view::thresholds_tab(self)
-    }
-
     fn start_game_search(&mut self, query: String) -> Task<Message> {
         if query.trim().is_empty() {
             self.logger.info(
@@ -1152,9 +1334,12 @@ impl App {
             return Task::none();
         }
 
-        self.search_query = query;
         self.search_results_by_store.clear();
+        self.search_failures.clear();
+        self.selected_results_by_store.clear();
         self.current_store_search_idx = 0;
+
+        self.search_query = query;
 
         for store_id in self.selected_stores.iter() {
             self.search_results_by_store.push((*store_id, Vec::new()));
@@ -1178,6 +1363,8 @@ impl App {
             ),
         );
 
+        let steam_search_type = self.steam_search_type;
+
         let query = self.search_query.clone();
         let tasks: Vec<Task<Message>> = self
             .search_results_by_store
@@ -1187,7 +1374,9 @@ impl App {
                 let store_id = *store_id;
                 let provider = Arc::new(self.search_provider.clone());
                 Task::perform(
-                    async move { perform_store_search(query, store_id, &provider).await },
+                    async move {
+                        perform_store_search(query, store_id, &provider, steam_search_type).await
+                    },
                     move |result| MainMessage::StoreSearchCompleted(store_id, result).into(),
                 )
             })

@@ -1,10 +1,11 @@
 use std::{path::PathBuf, sync::Arc};
 
 use iced::window;
+use stores::pc::steam::SteamSearchType;
 
 use crate::{
-    app::enums::*,
-    utils::log_utils::LogLevel,
+    app::types::*,
+    utils::{log_utils::LogLevel, search_utils::SearchFetchResult},
     views::{
         logs::{LoggingMessage, Screen},
         preview::PreviewMessage,
@@ -22,12 +23,14 @@ pub enum MainMessage {
     CloseSettings,
     OpenSalesPreview,
     CloseSalesPreview,
+    // Settings
     ToggleStore(GameStore, bool),
     ToggleAliasEnabled(bool),
     ToggleAliasReuse(bool),
     ProjectPathChanged(String),
     TestPathChanged(String),
     SteamApiKeyChanged(String),
+    SteamSearchTypeChanged(SteamSearchType),
     RecipientEmailChanged(String),
     SmtpHostChanged(String),
     SmtpPortChanged(String),
@@ -37,6 +40,7 @@ pub enum MainMessage {
     ToggleTestMode(bool),
     ToggleSensitiveData(),
     SaveSettings,
+    // Search
     SearchQueryChanged(String),
     StartSearch,
     SelectAllStores,
@@ -45,7 +49,7 @@ pub enum MainMessage {
     OpenCsv,
     CsvOpened(Result<(PathBuf, Arc<String>), Error>),
     ExecuteBulkInsert,
-    StoreSearchCompleted(GameStore, Result<Vec<StoreSearchResult>, String>),
+    StoreSearchCompleted(GameStore, Result<SearchFetchResult, String>),
     SearchReset,
     NextStore,
     PreviousStore,

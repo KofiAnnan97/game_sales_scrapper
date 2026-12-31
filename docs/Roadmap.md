@@ -1,129 +1,91 @@
 # Roadmap
 
-### Release 0.3.2 Beta (Code Hardening)
+### Release 0.3.3 Beta
 - Features/Updates
   - General
-    - Security
-      - Fix HTML injection for generated email content
-        - [X] Reject `javascript:` and `<script>`
-        - [X] Make sure storefront data is escaped
-      - [X] Use interactive hidden prompts for secrets
-      - [X] Fixed caching request showing steam api key in plaintext
-    - Performance
-      - [X] Implement concurrency for price checking (limtt to 8)
-      - [X] Centralize and reuse http client
-        - [X] remove unnecessary instantiations are deleted
-        - [X] Configure connection pooling and user agents 
-      - Optimize fuzzy search algorithms
-        - [X] Use rolling row implementation for 2D comparison matrix
-        - [X] Add performance benchmarks (time only)
-        - [X] Separate concurrency between exact and fuzzy game search 
-      - Caching improvements
-        - [X] Search cache using concurrency
-        - [X] Corrupted cached data is detected and handled without crashing
-        - [X] Avoid serializing the entire cache when practical
-    - Reliability
-      - [X] Proper error handling for unwrap(), expect(), and panic!()
-        - [X] Have recoverable failures with typed errors
-          - [X] Secrets and environment variables
-          - [X] Files
-          - [X] Settings and thresholds
-          - [X] Properties
-          - [X] Command Line
-          - [X] Application
-        - [X] Individual storefront failures are isolated
-          - [X] Command Line
-          - [X] Application
-  - Command Line
-    - Performance
-      - [X] Implement search via multiple game ids for Steam games
-    - Security
-      - [X] Gated --reveal-screts flag so execution is intentional
-    - Reliability
-      - [X] Return meaningful exits codes for unrecoverable errors
+    - [X] Add a cacheless alternative to Steam search (use concurrency to check multiple request chunks at once)
+      - [X] Command-line flag
+      - [X] Application (implementation + flag)
+    - [X] Add cargo-deny to the audit workflow
+    - [ ] ~~- Implement remove-alias functionality (used to exist in the update-alias logic)~~
+    - [X] Add logic to update old settings files to the current version (they cannot otherwise be read or written)
   - Application
-    - [X] Add Base closeable window when any other window is in view
-      - [X] make the base closeable window disappear when it is the only one
-    - Optimize log pagination
-      - [X] Refactor log filtering to iterate over references instead of cloning all entries.
-      - [X] Render only the requested page using skip() and take(LOGS_PER_PAGE).
-      - [X] Update clamp_page() to count matching entries without allocating a filtered vector.
-      - [X] Avoid repeated filtering where practical by caching filtered results or indices.
-      - [X] Invalidate pagination caches when logs, selected files, or filters change
-    - [X] Remove flicker when log display updates
-    - [X] Skip corrupted logs
-    - [X] Make log windows even of both sides if even (i.e if window = 20 then next 10 and previous 10 are cached)
-    - [X] Added logic to include fallback image if image cannot be found for sales preview
-    - [X] Added a base window tab and made all the other window tabs sequential by user input
+    - [X] Create an option dialog for Settings that allows the user to continue updating settings after saving or exit the dialog entirely
+    - [X] Add a loading animation for preview game icons (as a placeholder while the image loads asynchronously)
 - Bugs/Fixes
   - General
-    - [X] Steam data does not seem to always send the correct steam app id when retrieving game data. More robust checking and error handling was added.
-    - [X] Sales preview doesn't exit when the user hits the close button
-    - [X] Fixed issue Windows not being able to run settings and thresholds unit tests (.env file needed to be generated)
+    - [X] Migrate from chrono (unmaintained) to the jiff crate
+  - Application
+    - [X] Add a message dialog for failures when updating the cache (Steam settings)
+    - [X] Add a message dialog for failed storefront calls
+    - [X] Add a feedback message to the "Prune all logs" button in Settings
+    - [X] Don't allow the user to click `Add Threshold` if the skipped store count equals the selected store count
+    - [X] Only update settings if necessary values change (currently updated unconditionally)
+    - [X] Fix UI elements for bulk insert
+    - [X] Add an error message when threshold data is corrupted (it currently fails silently and returns empty list)
+  - Command Line
+    - [X] When getting Steam sales, a failed batch currently loses the entire batch's results (if the initial call succeeds, it should fail only for results that could not be retrieved)
+    - [X] Don't update the store-search loading animation when the selected store count changes
 - Testing:
-  - [X] Add caching to GitHub Actions
-  - [X] Add more app focused tests where possible
-  - [X] Restructure code to be more standardized for testing
-    - [X] Updated tests to support multiple threads
+  - [X] Update temporary setup to recover if a test panics so that other tests do not fail as well
+  - [X] Add a test for settings JSON changes
+  - [X] Add a test for cacheless Steam search
  
 ### Backlog
 - Features/Updates
   - General
-    - Add a cacheless alternative to Steam search (use concurrency to check mutliple chunks of requests at once)
-    - Implement remove alias functionality (use to exist in the update alias logic)
-    - Determine if defaulting the path should be in getters for project and test path if properties and dot env file have an invalid/empty path
-    - Set up Humble Bundle Storefront & test
-    - Retrieve pricing data from Steam bundles 
-    - Retrieve pricing data from game editions on GOG
+    - Determine whether project and test paths should default in their getters when properties or the dotenv file contain invalid or empty paths
+    - Store the decryption key using an OS-specific credential solution
+    - Reduce duplicate code between the app and CLI
+    - Add rate limiting to the search provider
+    - Retrieve pricing data for
+      - Steam bundles
+      - Game editions on GOG
     - Add the option to send emails through AWS SES
-    - Reduce duplicate code between the app and cli
-    - Add rate limiting to search provider
-    - Store decrypt key using OS specific credential solution
-    - Add cargo deny to audit workflow
-  - Application  
-    - For settings create an option_dialog that allows the user to continue updating settings after saving or exit entirely
-    - Add loading animation of image for preview game icons (As a placeholder while image loads asynchronously)
-    - Add user controls in settings to change the number of logs per page and the maximum number of pages cached, how may files are cached.
-      - Should include warning that increasing these values may increase memory usage and slow down the application.
+    - Implement game storefront support for
+      - Humble Bundle
+      - Epic Games Store
+    - Steam search
+      - Consolidate `search_by_keyphrase()` and `search_by_keyphrase_cacheless()` into one function
+  - Application
+    - Allow the user to remove a store ID in the Thresholds tab
+      - Give the user the ability to correct the store ID after removal
+    - Add a warning to the cacheless option that Steam could rate-limit it
+    - Add an in-memory cache after the first search so that the user does not need to call Steam repeatedly to get game titles 
+      - Steam search options will become CACHELESS, IN_MEMORY_CACHE, LOCAL_CACHE
     - New Features (for release 0.4.0)
       - Add automated pruning through a scheduler (Logging Settings)
-      - Add auto advance to the next store as a togglable option when a radial button is selected
+      - Add the ability for the user to choose whether auto advance is enabled when searching games
       - User customization
-        - Allow for custom color theme
+        - Allow a custom color theme
         - Add default options
         - Update settings.json to include app.default_theme
-        - Create a new file called themes.json for user created themes
+        - Create a new file called themes.json for user-created themes
+        - Add functionality to get and set a debug level (the value should be stored in the settings file)
+        - Add user controls in Settings to change the number of logs per page, the maximum number of pages cached, and how many files are cached
+          - Include a warning that increasing these values may increase memory usage and may slow down the application
       - Implement Alert Tab
-        - Move email settings in the Alert Settings sub menu
-        - Add interface from custom email cron jobs (Windows and Linux). Might need to rework the current setup.
-        - User modifiable schedule
+        - Move email settings into the Alert Settings submenu
+        - Add an interface for custom email cron jobs (Windows and Linux); the current setup might need to be reworked
+        - User-modifiable schedule
         - Update settings for alerts
-        - Check past runs (may need to added later on)
-        - In settings allow the user to send a test alert to confirm that the configuration
-      - Allow user option to run application in background when closing application instead of completely exiting
-      - Add functionality to get and set a debug level (value should be store in settings file)
-      - Add versioning for settings and threshold files. Add mapper to update to newer versions.
+        - Check past runs (may need to be added later)
+        - In Settings, allow the user to send a test alert to confirm the configuration
+      - Allow the user to run the application in the background when closing it instead of exiting completely
+      - Add properties and threshold files
+      - Add a mapper to update files to newer versions (Settings is already set up)
 - Bugs/Fixes
   - General
+    - Handle game thresholds with corrupted or incorrect data (try running a search with a fake query and incorrect store IDs)
     - Performance
-      - Configure redirects when needed (may not be needed)
-      - Add response size limits to HTTP calls
+      - Configure redirects only when needed (may not be needed)
+      - Add response-size limits to HTTP calls
       - Add limits to fuzzy search inputs
-    - Handle games thresholds with corrupted or incorrect data (try to run search on fake query with incorrect store ids)
-  - Application  
-    - Add functionality to get and set a debug level (value should be store in settings file)
-    - Add feedback Prune all logs button in Settings
-    - Add message dialog for failure for updating cache (Steam settings)
-    - Add message dialog for failed storefront calls
-    - Only update settings if needed (currently always update)
-  - Command Line
-    - When getting sales a failed batch loses the entire batch’s results (it should only fail what couldn't be retrieved 
-    unless the initial call fails)
+  - Application
+    - Add functionality to get and set a debug level (the value should be stored in the settings file) - release 0.4.0
 - Testing
-  - In Scope
-    - Mock api calls for user commands (check prices) → may need to moved out to later
-    - `add` and `bulk-insert` script cmds
-    - Figure out if comprehensive testing is viable for application
-    - Update each test to do clean up before execution. If one test fails that temp environment might cause other tests to fail.
-  - Out of Scope 
-    - `update-cache` and `send-email` script cmds
+  - In scope
+    - Mock API calls for user commands (check prices)
+    - `add` and `bulk-insert` script commands
+  - Out of scope
+    - `update-cache` and `send-email` script commands

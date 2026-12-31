@@ -8,11 +8,10 @@ const TMP_DIR_TITLE: &str = "thresholds";
 
 #[tokio::test]
 async fn add_steam_game() {
-    let _tmp_env: tmp_setup::TempEnvironment =
+    let tmp_env: tmp_setup::TempEnvironment =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the Steam game test.");
 
-    // delete_thresholds();
     let client = reqwest::Client::new();
     let app = threshold_stubs::test_steam_app();
     let game_title = &app.name.clone();
@@ -39,12 +38,12 @@ async fn add_steam_game() {
         Err(_) => unreachable!("Could not find game: {} ({})", game_title.clone(), game_id),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn add_gog_game() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the GOG game test.");
 
@@ -75,12 +74,12 @@ fn add_gog_game() {
         Err(_) => unreachable!("Could not find game: {} ({})", game_title.clone(), game_id),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn add_microsoft_store_game() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties()
         .expect("Could not load properties for the Microsoft Store game test.");
@@ -109,12 +108,12 @@ fn add_microsoft_store_game() {
         Err(_) => unreachable!("Could not find game: {} ({})", game_title.clone(), game_id),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_alias() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the alias update test.");
 
@@ -192,12 +191,12 @@ fn update_alias() {
         Err(_) => unreachable!("Could not load the alias map"),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_price() {
-    let _tmp_env: tmp_setup::TempEnvironment =
+    let tmp_env: tmp_setup::TempEnvironment =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the price update test.");
 
@@ -251,12 +250,12 @@ fn update_price() {
         Err(_) => unreachable!("Could not load thresholds when desired price was updated.."),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_id() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the ID update test.");
 
@@ -292,12 +291,12 @@ fn update_id() {
         Err(_) => unreachable!("Could not load thresholds when store IDs (integer) where updated."),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_id_str() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties()
         .expect("Could not load properties for the string ID update test.");
@@ -324,12 +323,12 @@ fn update_id_str() {
         Err(_) => unreachable!("Could not load thresholds when store IDs (string) where updated."),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn remove_game() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the remove-game test.");
 
@@ -445,5 +444,5 @@ fn remove_game() {
         Err(_) => unreachable!("Could not load alias map after deletion."),
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }

@@ -344,7 +344,7 @@ pub fn get_steam_api_key(hidden: bool) -> Result<String, FileOperationError> {
 
         let key_str = get_decrypt_key(get_project_path()?)?;
         key.get_value(Some(&key_str))
-            .map_err(|e| FileOperationError::Message(format!("Could not retrieve secrete. {}", e)))
+            .map_err(|e| FileOperationError::Message(format!("Could not retrieve secret. {}", e)))
     } else {
         Ok(String::new())
     }

@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use constants::operations::thresholds::LEVENSTEIN_DIST_PERCENTAGE;
 use constants::stores::gog::VERSION as GOG_VERSION;
 use errors::GenericError;
 use notifications::email;
 use operations::{inputs, settings, thresholds};
+use stores::pc::steam::SteamSearchType;
 use stores::pc::{gog, microsoft_store, steam};
+use stores::search::fuzzy;
 use stores::search::provider::SearchProvider;
 use tokio::task::JoinHandle;
 use types::internal::{
@@ -14,6 +17,7 @@ use types::internal::{
 };
 use types::response::gog::GameInfo as GOGGameInfo;
 use types::response::microsoft_store::ProductInfo;
+use types::response::steam::App;
 
 pub fn storefront_check() -> Result<Vec<GameStore>, GenericError> {
     let selected_stores = settings::get_selected_stores()?;
@@ -72,6 +76,24 @@ fn format_email_output(sales: Vec<SaleInfo>, store_type: GameStore, use_html: bo
     }
 }
 
+fn parse_idx(input: String, quit_char: &str, list_size: usize) -> Result<usize, GenericError> {
+    if input.trim() == quit_char {
+        return Err(GenericError::Message("Request terminated.".into()));
+    }
+
+    match input.trim().parse::<usize>() {
+        Ok(idx) if idx < list_size => Ok(idx),
+        Ok(idx) => Err(GenericError::Message(format!(
+            "Integer \"{}\" is invalid. Request terminated.",
+            idx
+        ))),
+        Err(e) => Err(GenericError::Message(format!(
+            "Invalid input: {}\nError: {}",
+            input, e
+        ))),
+    }
+}
+
 pub async fn check_prices(
     use_html: bool,
     provider: &Arc<SearchProvider>,
@@ -108,7 +130,13 @@ pub async fn check_prices(
                     })
                     .await;
                 match result {
-                    Ok(sales) => StorePriceResult::Success(sales),
+                    Ok(bulk_results) => {
+                        if bulk_results.errors.is_empty() {
+                            StorePriceResult::Success(bulk_results.sales_info)
+                        } else {
+                            StorePriceResult::Partial(bulk_results.sales_info, bulk_results.errors)
+                        }
+                    }
                     Err(e) => StorePriceResult::Error(e.to_string()),
                 }
             });
@@ -186,6 +214,20 @@ pub async fn check_prices(
                 GameStore::GOOD_OLD_GAMES => gog_sales.append(&mut sales),
                 GameStore::MICROSOFT_STORE_PC => microsoft_store_sales.append(&mut sales),
             },
+            Ok(StorePriceResult::Partial(mut sales, errors)) => {
+                match game_store {
+                    GameStore::STEAM => steam_sales.append(&mut sales),
+                    GameStore::GOOD_OLD_GAMES => gog_sales.append(&mut sales),
+                    GameStore::MICROSOFT_STORE_PC => microsoft_store_sales.append(&mut sales),
+                }
+                errors.into_iter().for_each(|err_msg| {
+                    store_errs.push(format!(
+                        "{} game search failed: {}",
+                        game_store.get_name(),
+                        err_msg
+                    ))
+                });
+            }
             Ok(StorePriceResult::Error(e)) => {
                 store_errs.push(format!(
                     "{} game search failed: {}",
@@ -248,39 +290,93 @@ pub async fn check_prices(
     Ok(output)
 }
 
+// Insert Sequences
+
+pub fn get_steam_search_type() -> SteamSearchType {
+    match settings::is_steam_search_cacheless() {
+        Ok(is_enabled) => {
+            if is_enabled {
+                SteamSearchType::CACHELESS
+            } else {
+                SteamSearchType::CACHED
+            }
+        }
+        Err(e) => {
+            eprintln!("{}\nDefaulting to a cached-based search.", e);
+            SteamSearchType::CACHED
+        }
+    }
+}
+
+fn get_steam_input(search_list: &[App]) -> Result<usize, GenericError> {
+    println!("Steam search results:");
+    for (idx, game) in search_list.iter().enumerate() {
+        println!("  [{}] {}", idx, game.name);
+    }
+    println!("  [q] SKIP");
+    let input = inputs::get_string_input(
+        "Type integer corresponding to game title or type \'q\' to skip:",
+    )?;
+
+    parse_idx(input, "q", search_list.len())
+}
+
 pub async fn steam_insert_sequence(
     alias: &str,
     title: &str,
     price: f64,
     provider: &SearchProvider,
 ) -> Result<String, GenericError> {
-    match steam::check_game(title, &provider.client).await {
-        Ok(data) => {
-            Ok(
-                thresholds::add_steam_game(alias.to_string(), data, price, &provider.client)
-                    .await?,
-            )
-        }
-        Err(e) => {
-            if let Ok(t) = steam::search_game(title, &provider.client).await {
-                match steam::check_game(&t, &provider.client).await {
-                    Ok(data) => Ok(thresholds::add_steam_game(
-                        alias.to_string(),
-                        data,
-                        price,
-                        &provider.client,
-                    )
-                    .await?),
-                    Err(e) => Err(e.into()),
-                }
-            } else {
-                Err(GenericError::Message(format!(
-                    "Could not find steam game. {}",
-                    e
-                )))
-            }
-        }
+    if title.trim().is_empty() {
+        return Err(GenericError::Message(
+            "The provided title was empty.".into(),
+        ));
     }
+
+    let search_type = get_steam_search_type();
+    let steam_app = match search_type {
+        SteamSearchType::CACHED => match steam::check_game(title, &provider.client).await {
+            Ok(app) => app,
+            Err(_) => {
+                let search_list = steam::search_by_keyphrase(title, &provider.client).await?;
+                if search_list.is_empty() {
+                    return Err(GenericError::Message(format!(
+                        "Could not find a game title matching \"{}\" on Steam.",
+                        title
+                    )));
+                }
+                let idx = get_steam_input(&search_list)?;
+                let selected_app = search_list[idx].clone();
+                if !steam::is_game_in_store(&selected_app, search_type, &provider.client).await? {
+                    return Err(GenericError::Message(format!(
+                        "{} could not be found in the cache.",
+                        selected_app.name
+                    )));
+                }
+                selected_app
+            }
+        },
+        SteamSearchType::CACHELESS => {
+            let search_list = steam::search_by_keyphrase_cacheless(title, &provider.client).await?;
+            if search_list.is_empty() {
+                return Err(GenericError::Message(format!(
+                    "Could not find a game title matching \"{}\" on Steam.",
+                    title
+                )));
+            }
+
+            let idx = get_steam_input(&search_list)?;
+            let selected_app = search_list[idx].clone();
+            if !steam::is_game_in_store(&selected_app, search_type, &provider.client).await? {
+                return Err(GenericError::Message(format!(
+                    "{} does not have pricing info at this time.",
+                    selected_app.name
+                )));
+            }
+            selected_app
+        }
+    };
+    thresholds::add_steam_game(alias.into(), steam_app, price, &provider.client).await
 }
 
 pub async fn gog_insert_sequence(
@@ -387,4 +483,152 @@ pub async fn microsoft_store_insert_sequence(
             title
         )))
     }
+}
+
+// Fuzzy functions
+
+fn get_fuzzy_input(input_text: &str, fuzzy_list: &[String]) -> Result<usize, GenericError> {
+    println!("Did you mean one of the following?");
+    for (idx, game_title) in fuzzy_list.iter().enumerate() {
+        println!("  [{}] {}", idx, game_title);
+    }
+    println!("  [c] Cancel");
+    let input = inputs::get_string_input(input_text)?;
+
+    parse_idx(input, "c", fuzzy_list.len())
+}
+
+pub fn update_threshold_alias_fuzzy(
+    game_title: String,
+    new_alias: &str,
+) -> Result<(), GenericError> {
+    // Try to run normal update alias first
+    let alias_updated = thresholds::update_threshold_alias(game_title.clone(), new_alias)?;
+
+    let mut fuzzy_thresholds: Vec<String> = Vec::new();
+    if !alias_updated {
+        // Find other potential game thresholds
+        let thresholds = thresholds::load_thresholds()?;
+        for thresh in thresholds {
+            let mut dist = fuzzy::levenshtein_distance(&game_title, thresh.title.as_str());
+            if 1.0 - (dist / thresh.title.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
+                fuzzy_thresholds.push(thresh.title);
+            } else if !thresh.alias.is_empty() {
+                dist = fuzzy::levenshtein_distance(&game_title, thresh.alias.as_str());
+                if 1.0 - (dist / thresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
+                    fuzzy_thresholds.push(thresh.title);
+                }
+            }
+        }
+
+        if fuzzy_thresholds.is_empty() {
+            return Err(GenericError::Message(
+                "Could not find any thresholds with the provided title".into(),
+            ));
+        }
+
+        let idx = get_fuzzy_input(
+            "Update alias by index or type \'c\' to cancel:",
+            &fuzzy_thresholds,
+        )?;
+        let fuzzy_title = fuzzy_thresholds[idx].clone();
+        thresholds::update_threshold_alias(fuzzy_title, new_alias)?;
+    }
+    Err(GenericError::Message(format!(
+        "Could not update the alias for {}",
+        game_title
+    )))
+}
+
+pub fn update_price_fuzzy(title: &str, price: f64) -> Result<(), GenericError> {
+    //Try to run the normal update price first
+    let price_updated = thresholds::update_price(title, price)?;
+
+    if !price_updated {
+        // Find other potential game thresholds
+        let thresholds = thresholds::load_thresholds()?;
+        let mut fuzzy_thresholds: Vec<String> = Vec::new();
+        let mut fuzzy_alias: Vec<String> = Vec::new();
+        for thresh in thresholds {
+            let mut dist = fuzzy::levenshtein_distance(title, thresh.title.as_str());
+            if 1.0 - (dist / thresh.title.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
+                fuzzy_thresholds.push(thresh.title);
+                fuzzy_alias.push(thresh.alias);
+            } else if !thresh.alias.is_empty() {
+                dist = fuzzy::levenshtein_distance(title, thresh.alias.as_str());
+                if 1.0 - (dist / thresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
+                    fuzzy_thresholds.push(thresh.title);
+                    fuzzy_alias.push(thresh.alias);
+                }
+            }
+        }
+
+        if fuzzy_thresholds.is_empty() {
+            return Err(GenericError::Message(
+                "Could not find any thresholds with the provided title".into(),
+            ));
+        }
+
+        let idx = get_fuzzy_input(
+            "Update price by index or type \'c\' to cancel:",
+            &fuzzy_thresholds,
+        )?;
+        let alias = fuzzy_alias[idx].as_str();
+        if !alias.is_empty() {
+            return match thresholds::update_price(alias, price) {
+                Ok(_) => Ok(()),
+                Err(e) => Err(e.into()),
+            };
+        } else {
+            return match thresholds::update_price(&fuzzy_thresholds[idx], price) {
+                Ok(_) => Ok(()),
+                Err(e) => Err(e.into()),
+            };
+        }
+    }
+    Err(GenericError::Message(format!(
+        "Could not update the price for {}",
+        title
+    )))
+}
+
+pub fn remove_fuzzy(title: &str) -> Result<(), GenericError> {
+    //Try to run the normal remove first
+    let is_removed = thresholds::remove(title)?;
+
+    if !is_removed {
+        // Find other potential game thresholds
+        let thresholds = thresholds::load_thresholds()?;
+        let mut fuzzy_thresholds: Vec<String> = Vec::new();
+        for thresh in thresholds {
+            let mut dist = fuzzy::levenshtein_distance(title, thresh.title.as_str());
+            if 1.0 - (dist / thresh.title.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
+                fuzzy_thresholds.push(thresh.title);
+            } else if !thresh.alias.is_empty() {
+                dist = fuzzy::levenshtein_distance(title, thresh.alias.as_str());
+                if 1.0 - (dist / thresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
+                    fuzzy_thresholds.push(thresh.title);
+                }
+            }
+        }
+
+        if fuzzy_thresholds.is_empty() {
+            return Err(GenericError::Message(
+                "Could not find any games that match the provided title".into(),
+            ));
+        }
+
+        let idx = get_fuzzy_input(
+            "Remove game title by index or type \'c\' to cancel:",
+            &fuzzy_thresholds,
+        )?;
+        return match thresholds::remove(&fuzzy_thresholds[idx]) {
+            Ok(_) => Ok(()),
+            Err(e) => Err(e.into()),
+        };
+    }
+    Err(GenericError::Message(format!(
+        "Could not remove game given title/alias {}",
+        title
+    )))
 }

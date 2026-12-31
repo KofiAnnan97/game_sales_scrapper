@@ -1,12 +1,18 @@
-use std::io;
-
-pub static INFO_DIALOG: &str = "INFO";
-pub static ERROR_DIALOG: &str = "ERROR";
+use std::{fmt::Display, io};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tab {
     Search,
     Thresholds,
+}
+
+impl Display for Tab {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Tab::Search => write!(f, "Search"),
+            Tab::Thresholds => write!(f, "Thresholds"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,13 +21,6 @@ pub enum View {
     Settings,
     Preview,
     Logs,
-}
-
-#[derive(Debug, Clone)]
-pub enum StoreSearchResult {
-    Steam { title: String, steam_id: u32 },
-    Gog { title: String, gog_id: u32 },
-    Microsoft { title: String, ms_id: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +45,20 @@ pub enum Error {
     DialogClosed,
     #[allow(unused)]
     IoError(io::ErrorKind),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DialogType {
+    None,
+    Message,
+    Option,
+}
+
+#[derive(Debug, Clone)]
+pub enum StoreSearchResult {
+    Steam { title: String, steam_id: u32 },
+    Gog { title: String, gog_id: u32 },
+    Microsoft { title: String, ms_id: String },
 }
 
 impl StoreSearchResult {
@@ -73,4 +86,11 @@ impl Tab {
             Tab::Thresholds => "Thresholds",
         }
     }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StoreFailures {
+    pub store_call: usize,
+    pub semaphore: usize,
+    pub task: usize,
 }

@@ -15,7 +15,6 @@ pub async fn send_sales_email(search_provider: SearchProvider) -> Result<String,
             if sales_str.is_empty() {
                 Ok("No game(s) on sale at price thresholds".into())
             } else {
-                // println!("Sending email...");
                 if let Ok(to_address) = &properties::get_recipient() {
                     match email::send_html_msg(
                         to_address,

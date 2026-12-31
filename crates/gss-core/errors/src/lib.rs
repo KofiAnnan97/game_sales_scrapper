@@ -67,12 +67,12 @@ impl From<String> for GenericError {
 impl Display for GenericError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
-            GenericError::Notification(e) => write!(f, "An alert error occured. {}", e),
-            GenericError::Api(e) => write!(f, "An external service error occurred. {}", e),
-            GenericError::Config(e) => write!(f, "A config error occurred. {}", e),
-            GenericError::File(e) => write!(f, "A file operation error occurred. {}", e),
-            GenericError::UserInput(e) => write!(f, "An input error occured. {}", e),
-            GenericError::Secrets(e) => write!(f, "A secrets error occurred. {}", e),
+            GenericError::Notification(e) => write!(f, "{}", e),
+            GenericError::Api(e) => write!(f, "{}", e),
+            GenericError::Config(e) => write!(f, "{}", e),
+            GenericError::File(e) => write!(f, "{}", e),
+            GenericError::UserInput(e) => write!(f, "{}", e),
+            GenericError::Secrets(e) => write!(f, "{}", e),
             GenericError::Message(msg) => write!(f, "{}", msg),
         }
     }

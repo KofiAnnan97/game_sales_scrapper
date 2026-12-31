@@ -1,20 +1,20 @@
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::{metadata, read_to_string};
 use std::path::PathBuf;
 
-use crate::{inputs, settings};
 use constants::operations::thresholds::*;
 use errors::GenericError;
 use errors::config::ConfigError;
 use errors::input::FileOperationError;
 use files::general;
+use properties;
 use stores::pc::steam; //, gog, microsoft_store};
-use stores::search::fuzzy;
+use types::internal::data::ThresholdDataV0;
 use types::internal::{data::GameThreshold, store::GameStore};
 use types::response::{gog::GameInfo as GOGGameInfo, microsoft_store::ProductInfo, steam::App};
 
-use properties;
+use crate::{inputs, settings};
 
 pub fn get_path() -> Result<String, FileOperationError> {
     let path_buf: PathBuf = [properties::get_data_path()?, THRESHOLD_FILENAME.to_string()]
@@ -25,10 +25,7 @@ pub fn get_path() -> Result<String, FileOperationError> {
     match metadata(&path_str) {
         Ok(md) => {
             if md.len() == 0 {
-                let data = json!({
-                    THRESHOLDS.to_string(): [],
-                    ALIAS_MAP.to_string(): {},
-                });
+                let data = serde_json::to_value(ThresholdDataV0::default())?;
                 match serde_json::to_string_pretty(&data) {
                     Ok(data_str) => general::write_to_file(thresh_path.to_string(), data_str)?,
                     Err(e) => return Err(FileOperationError::Message(format!("{}", e))),
@@ -40,67 +37,38 @@ pub fn get_path() -> Result<String, FileOperationError> {
     Ok(path_str)
 }
 
-pub fn load_data() -> Result<Value, FileOperationError> {
+fn parse_thresholds(json: &str) -> Result<ThresholdDataV0, FileOperationError> {
+    serde_json::from_str::<ThresholdDataV0>(json).map_err(|e| e.into())
+}
+
+pub fn load_data() -> Result<ThresholdDataV0, FileOperationError> {
     let filepath = get_path()?;
-    let data = read_to_string(filepath)?;
-    match serde_json::from_str(&data) {
-        Ok(data) => Ok(data),
-        Err(e) => Err(e.into()),
-    }
+    let data = read_to_string(&filepath)?;
+    parse_thresholds(&data)
+}
+
+fn write_to_file(value: &Value, err_msg: &str) -> Result<(), FileOperationError> {
+    let thresholds_str = serde_json::to_string_pretty(value)?;
+    general::write_to_file(get_path()?, thresholds_str)
+        .map_err(|e| FileOperationError::Message(format!("{} due to {}", err_msg, e)))?;
+    Ok(())
 }
 
 pub fn load_thresholds() -> Result<Vec<GameThreshold>, FileOperationError> {
-    let filepath = get_path()?;
-    let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?;
-    let threshold_segment = body
-        .get(THRESHOLDS)
-        .ok_or(FileOperationError::Message(format!(
-            "Missing '{}' field in thresholds",
-            THRESHOLDS
-        )))?;
-    let thresholds = serde_json::to_string(&threshold_segment)?;
-    match serde_json::from_str::<Vec<GameThreshold>>(&thresholds) {
-        Ok(thresholds) => Ok(thresholds),
-        Err(e) => Err(e.into()),
-    }
+    let thresholds = load_data()?.thresholds;
+    Ok(thresholds)
 }
 
 pub fn load_alias_map() -> Result<HashMap<String, Vec<String>>, FileOperationError> {
-    let filepath = get_path()?;
-    let data = read_to_string(filepath)?;
-    let body: Value = serde_json::from_str(&data)?;
-    let alias_segment = body
-        .get(ALIAS_MAP)
-        .ok_or(FileOperationError::Message(format!(
-            "Missing '{}' field in thresholds",
-            ALIAS_MAP
-        )))?;
-    let alias_map = serde_json::to_string(&alias_segment)?;
-    match serde_json::from_str::<HashMap<String, Vec<String>>>(&alias_map) {
-        Ok(map) => Ok(map),
-        Err(e) => Err(e.into()),
-    }
+    let alias_map = load_data()?.alias_map;
+    Ok(alias_map)
 }
 
 pub fn update_thresholds(thresholds: Vec<GameThreshold>) -> Result<(), FileOperationError> {
     let mut thresholds_data = load_data()?;
-    *thresholds_data
-        .get_mut(THRESHOLDS.to_string())
-        .ok_or(FileOperationError::Message(format!(
-            "Could not find '{}' key in thresholds",
-            THRESHOLDS
-        )))? = json!(thresholds);
-    match serde_json::to_string_pretty(&thresholds_data) {
-        Ok(thresholds_str) => general::write_to_file(get_path()?, thresholds_str)?,
-        Err(e) => {
-            return Err(FileOperationError::Message(format!(
-                "Cannot update thresholds. {}",
-                e
-            )));
-        }
-    }
-    Ok(())
+    thresholds_data.thresholds = thresholds;
+    let data_val = serde_json::to_value(&thresholds_data)?;
+    write_to_file(&data_val, "Could not update thresholds")
 }
 
 pub fn update_thresholds_and_alias_map(
@@ -147,50 +115,18 @@ pub fn update_thresholds_and_alias_map(
         }
     }
 
-    // Save changes to thresholds and alias map
     let mut thresholds_data = load_data()?;
-    *thresholds_data
-        .get_mut(ALIAS_MAP.to_string())
-        .ok_or(FileOperationError::Message(format!(
-            "Could not find '{}' key in thresholds",
-            ALIAS_MAP
-        )))? = json!(alias_map);
-    *thresholds_data
-        .get_mut(THRESHOLDS.to_string())
-        .ok_or(FileOperationError::Message(format!(
-            "Could not find '{}' key in thresholds",
-            THRESHOLDS
-        )))? = json!(thresholds);
-    match serde_json::to_string_pretty(&thresholds_data) {
-        Ok(alias_map_str) => general::write_to_file(get_path()?, alias_map_str)?,
-        Err(e) => {
-            return Err(FileOperationError::Message(format!(
-                "Cannot update thresholds and alias map. {}",
-                e
-            )));
-        }
-    }
-    Ok(())
+    thresholds_data.thresholds = thresholds;
+    thresholds_data.alias_map = alias_map;
+    let data_val = serde_json::to_value(&thresholds_data)?;
+    write_to_file(&data_val, "Could not update the thresholds and aliases")
 }
 
 pub fn update_alias_map(alias_map: HashMap<String, Vec<String>>) -> Result<(), FileOperationError> {
-    let mut alias_data = load_data()?;
-    *alias_data
-        .get_mut(ALIAS_MAP.to_string())
-        .ok_or(FileOperationError::Message(format!(
-            "Could not find '{}' key in thresholds",
-            ALIAS_MAP
-        )))? = json!(alias_map);
-    match serde_json::to_string_pretty(&alias_data) {
-        Ok(alias_str) => general::write_to_file(get_path()?, alias_str)?,
-        Err(e) => {
-            return Err(FileOperationError::Message(format!(
-                "Cannot update alias map. {}",
-                e
-            )));
-        }
-    }
-    Ok(())
+    let mut threshold_data = load_data()?;
+    threshold_data.alias_map = alias_map;
+    let data_val = serde_json::to_value(&threshold_data)?;
+    write_to_file(&data_val, "Could not update the aliases")
 }
 
 pub fn update_threshold_alias(
@@ -238,96 +174,12 @@ pub fn update_threshold_alias(
     }
 
     // Save changes to thresholds and alias map
-    match load_data() {
-        Ok(data) => {
-            let mut alias_data = data;
-            *alias_data
-                .get_mut(ALIAS_MAP.to_string())
-                .ok_or(FileOperationError::Message(format!(
-                    "Could not find '{}' key in thresholds",
-                    ALIAS_MAP
-                )))? = json!(alias_map);
-            *alias_data
-                .get_mut(THRESHOLDS.to_string())
-                .ok_or(FileOperationError::Message(format!(
-                    "Could not find '{}' key in thresholds",
-                    THRESHOLDS
-                )))? = json!(thresholds);
-            match serde_json::to_string_pretty(&alias_data) {
-                Ok(alias_map_str) => general::write_to_file(get_path()?, alias_map_str)?,
-                Err(e) => {
-                    return Err(FileOperationError::Message(format!(
-                        "Cannot update alias map. {}",
-                        e
-                    )));
-                }
-            }
-            // println!("{} threshold alias set to \'{}\'", game_title, new_alias);
-            Ok(true)
-        }
-        Err(e) => Err(e),
-    }
-}
-
-// A CLI-only function for updating a threshold using fuzzy algos
-pub fn update_threshold_alias_fuzzy(
-    game_title: String,
-    new_alias: &str,
-) -> Result<(), ConfigError> {
-    // Try to run normal update alias first
-    let alias_updated = update_threshold_alias(game_title.clone(), new_alias)?;
-
-    let mut fuzzy_thresholds: Vec<String> = Vec::new();
-    if !alias_updated {
-        // Find other potential game thresholds
-        let thresholds = load_thresholds()?;
-        for thresh in thresholds {
-            let mut dist = fuzzy::levenshtein_distance(&game_title, thresh.title.as_str());
-            if 1.0 - (dist / thresh.title.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
-                fuzzy_thresholds.push(thresh.title);
-            } else if !thresh.alias.is_empty() {
-                dist = fuzzy::levenshtein_distance(&game_title, thresh.alias.as_str());
-                if 1.0 - (dist / thresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
-                    fuzzy_thresholds.push(thresh.title);
-                }
-            }
-        }
-
-        if fuzzy_thresholds.is_empty() {
-            return Ok(());
-        }
-
-        println!("Did you mean one of the following?");
-        for (idx, game_title) in fuzzy_thresholds.iter().enumerate() {
-            println!("  [{}] {}", idx, game_title);
-        }
-        println!("  [c] Cancel");
-        let input = inputs::get_string_input("Update alias by index or type \'c\' to cancel:")?;
-        if input.trim() == "c" {
-            println!("Threshold alias update of '{}' cancelled.", game_title);
-        } else {
-            match input.trim().parse::<usize>() {
-                Ok(idx) => {
-                    if idx < fuzzy_thresholds.len() {
-                        let fuzzy_title = fuzzy_thresholds[idx].clone();
-                        update_threshold_alias(fuzzy_title, new_alias)?;
-                    } else if idx >= fuzzy_thresholds.len() {
-                        return Err(ConfigError::Message(format!(
-                            "Integer \"{}\" is invalid. Remove cancelled.",
-                            idx
-                        )));
-                    }
-                }
-                Err(e) => {
-                    return Err(ConfigError::Message(format!(
-                        "Invalid input: {}\nError: {}",
-                        input, e
-                    )));
-                }
-            }
-        }
-    }
-    Ok(())
+    let mut thresholds_data = load_data()?;
+    thresholds_data.alias_map = alias_map;
+    thresholds_data.thresholds = thresholds;
+    let data_val = serde_json::to_value(&thresholds_data)?;
+    write_to_file(&data_val, "Could not update threshold alias")?;
+    Ok(true)
 }
 
 pub fn does_alias_exist(alias_name: &str) -> Result<bool, FileOperationError> {
@@ -517,81 +369,6 @@ pub fn update_price(title: &str, price: f64) -> Result<bool, FileOperationError>
     }
 }
 
-// CLI-Only function
-pub fn update_price_fuzzy(title: &str, price: f64) -> Result<(), GenericError> {
-    //Try to run the normal update price first
-    let price_updated = update_price(title, price)?;
-
-    if !price_updated {
-        // Find other potential game thresholds
-        let thresholds = load_thresholds()?;
-        let mut fuzzy_thresholds: Vec<String> = Vec::new();
-        let mut fuzzy_alias: Vec<String> = Vec::new();
-        for thresh in thresholds {
-            let mut dist = fuzzy::levenshtein_distance(title, thresh.title.as_str());
-            if 1.0 - (dist / thresh.title.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
-                fuzzy_thresholds.push(thresh.title);
-                fuzzy_alias.push(thresh.alias);
-            } else if !thresh.alias.is_empty() {
-                dist = fuzzy::levenshtein_distance(title, thresh.alias.as_str());
-                if 1.0 - (dist / thresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
-                    fuzzy_thresholds.push(thresh.title);
-                    fuzzy_alias.push(thresh.alias);
-                }
-            }
-        }
-
-        if fuzzy_thresholds.is_empty() {
-            return Err(GenericError::Message(
-                "Could not find any thresholds with the provided title".into(),
-            ));
-        }
-
-        println!("Did you mean one of the following?");
-        for (idx, game_title) in fuzzy_thresholds.iter().enumerate() {
-            println!("  [{}] {}", idx, game_title);
-        }
-        println!("  [c] Cancel");
-        let input = inputs::get_string_input("Update price by index or type \'c\' to cancel:")?;
-        if input.trim() == "c" {
-            Err(GenericError::Message(format!(
-                "Threshold price update of '{}' cancelled.",
-                title
-            )))
-        } else {
-            match input.trim().parse::<usize>() {
-                Ok(idx) => {
-                    if idx < fuzzy_thresholds.len() {
-                        let alias = fuzzy_alias[idx].as_str();
-                        if !alias.is_empty() {
-                            match update_price(alias, price) {
-                                Ok(_) => Ok(()),
-                                Err(e) => Err(e.into()),
-                            }
-                        } else {
-                            match update_price(&fuzzy_thresholds[idx], price) {
-                                Ok(_) => Ok(()),
-                                Err(e) => Err(e.into()),
-                            }
-                        }
-                    } else {
-                        Err(GenericError::Message(format!(
-                            "Integer \"{}\" is invalid. Remove cancelled.",
-                            idx
-                        )))
-                    }
-                }
-                Err(e) => Err(GenericError::Message(format!(
-                    "Invalid input: {}\nError: {}",
-                    input, e
-                ))),
-            }
-        }
-    } else {
-        Ok(())
-    }
-}
-
 pub fn update_id(title: &str, store_type: GameStore, id: u32) -> Result<(), FileOperationError> {
     let mut thresholds = load_thresholds()?;
     let idx = thresholds
@@ -701,92 +478,25 @@ pub fn remove(title: &str) -> Result<bool, FileOperationError> {
     }
 }
 
-// CLI-Only function
-pub fn remove_fuzzy(title: &str) -> Result<(), GenericError> {
-    //Try to run the normal remove first
-    let is_removed = remove(title)?;
-
-    if !is_removed {
-        // Find other potential game thresholds
-        let thresholds = load_thresholds()?;
-        let mut fuzzy_thresholds: Vec<String> = Vec::new();
-        for thresh in thresholds {
-            let mut dist = fuzzy::levenshtein_distance(title, thresh.title.as_str());
-            if 1.0 - (dist / thresh.title.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
-                fuzzy_thresholds.push(thresh.title);
-            } else if !thresh.alias.is_empty() {
-                dist = fuzzy::levenshtein_distance(title, thresh.alias.as_str());
-                if 1.0 - (dist / thresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERCENTAGE {
-                    fuzzy_thresholds.push(thresh.title);
-                }
-            }
-        }
-
-        if fuzzy_thresholds.is_empty() {
-            return Err(GenericError::Message(
-                "Could not find any games that match the provided title".into(),
-            ));
-        }
-
-        println!("Did you mean one of the following?");
-        for (idx, game_title) in fuzzy_thresholds.iter().enumerate() {
-            println!("  [{}] {}", idx, game_title);
-        }
-        println!("  [c] Cancel");
-        let input =
-            inputs::get_string_input("Remove game title by index or type \'c\' to cancel:")?;
-        if input.trim() == "c" {
-            Err(GenericError::Message(format!(
-                "Threshold removal of '{}' cancelled.",
-                title
-            )))
-        } else {
-            match input.trim().parse::<usize>() {
-                Ok(idx) => {
-                    if idx < fuzzy_thresholds.len() {
-                        match remove(&fuzzy_thresholds[idx]) {
-                            Ok(_) => Ok(()),
-                            Err(e) => Err(e.into()),
-                        }
-                    } else {
-                        Err(GenericError::Message(format!(
-                            "Integer \"{}\" is invalid. Remove cancelled.",
-                            idx
-                        )))
-                    }
-                }
-                Err(e) => Err(GenericError::Message(format!(
-                    "Invalid input: {}\nError: {}",
-                    input, e
-                ))),
-            }
-        }
-    } else {
-        Ok(())
-    }
-}
-
 pub fn list_games() {
     match load_thresholds() {
-        Ok(data) => {
-            println!("Price Thresholds");
-            for threshold in data.iter() {
-                if threshold.alias.is_empty() {
-                    println!(
-                        "  - {} => {} ({})",
-                        threshold.title, threshold.desired_price, threshold.currency
-                    );
+        Ok(games) => {
+            if !games.is_empty() {
+                println!("Price Thresholds");
+            } else {
+                println!("No game thresholds are present.")
+            }
+            games.iter().for_each(|gt| {
+                if gt.alias.is_empty() {
+                    println!("  - {} => {} ({})", gt.title, gt.desired_price, gt.currency);
                 } else {
                     println!(
                         "  - {} [{}] => {} ({})",
-                        threshold.title,
-                        threshold.alias,
-                        threshold.desired_price,
-                        threshold.currency
+                        gt.title, gt.alias, gt.desired_price, gt.currency
                     );
                 }
-            }
+            });
         }
-        Err(e) => println!("Error: {}", e),
+        Err(e) => println!("Can't show games: {}", e),
     }
 }

@@ -11,7 +11,7 @@ use crate::components::custom_widgets as cw;
 
 pub fn search_tab(app: &App) -> Element<'_, Message> {
     let current_store_idx: usize = if app.pending_searches > 0 {
-        app.selected_stores.len() - app.pending_searches + 1
+        app.search_results_by_store.len() - app.pending_searches + 1
     } else {
         0
     };
@@ -19,7 +19,7 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
     let search_index = format!(
         "Searching Stores({}/{})",
         current_store_idx,
-        app.selected_stores.len()
+        app.search_results_by_store.len()
     );
 
     let search_loading =
@@ -35,7 +35,6 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
         && let Ok(does_exist) = thresholds::does_alias_exist(&app.add_alias)
         && does_exist
     {
-        //app.log_batch.push_str(&log_utils::message_builder("L", log_utils::LogLevel::WARN));
         column![text(format!(
             "The alias \'{}\' is already is use. Please enable alias reuse in Settings to use this alias again.",
             app.add_alias
@@ -97,11 +96,18 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
             }
         }
 
+        let skipped_count = app
+            .selected_results_by_store
+            .iter()
+            .filter(|(_, result)| result.is_none())
+            .count();
         let add_reqs_meet = app
             .search_results_by_store
             .iter()
             .all(|(id, _)| app.selected_results_by_store.contains_key(id))
-            && !app.add_price.is_empty();
+            && !app.add_price.is_empty()
+            && !app.selected_results_by_store.is_empty()
+            && skipped_count != app.search_results_by_store.len();
         let add_threshold_button = if add_reqs_meet {
             Button::new(text("Add Threshold"))
                 .on_press(MainMessage::AddThreshold.into())
@@ -147,21 +153,16 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
         button
     } else {
         let mut button = Button::new(text("Search All")).padding(6);
-        if !app.is_search_in_progress {
+        if !app.bulk_search_used && !app.is_search_in_progress {
             button = button.on_press(MainMessage::ExecuteBulkInsert.into());
         }
         button
     };
 
-    let search_button = if app.bulk_search_used {
-        Button::new(text("Search")).padding(6)
-    } else {
-        let mut button = Button::new(text("Search")).padding(6);
-        if !app.is_search_in_progress {
-            button = button.on_press(MainMessage::StartSearch.into());
-        }
-        button
-    };
+    let mut search_button = Button::new(text("Search")).padding(6);
+    if !app.bulk_search_used && !app.is_search_in_progress {
+        search_button = search_button.on_press(MainMessage::StartSearch.into());
+    }
 
     let reset_button = if !app.is_search_in_progress {
         Button::new(text("Reset"))

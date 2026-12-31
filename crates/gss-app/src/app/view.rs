@@ -1,5 +1,15 @@
-use crate::app::enums::{Tab, View};
-use crate::components::custom_widgets as cw;
+use iced::Color;
+use iced::widget::{center, container, stack};
+use iced::{
+    Element, Length, Padding,
+    widget::{Button, column, row, text},
+    window,
+};
+use iced_aw::style::menu_bar;
+use iced_aw::{Menu, TabBarPosition, TabLabel, Tabs, menu, menu_bar, menu_items};
+
+use crate::app::types::{DialogType, Tab, View};
+use crate::components::{custom_styles as cs, custom_widgets as cw};
 use crate::views::settings as sttngs_view;
 use crate::views::settings::{alias_settings, store_selection};
 use crate::{
@@ -10,13 +20,6 @@ use crate::{
     tabs,
     views::sub_windows::manual_prune,
 };
-use iced::widget::container;
-use iced::{
-    Element, Length, Padding,
-    widget::{Button, column, row, text},
-    window,
-};
-use iced_aw::{Menu, TabBarPosition, TabLabel, Tabs, menu, menu_bar, menu_items};
 
 pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
     if Some(window_id) == app.manual_prune_window {
@@ -65,20 +68,25 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
         (container(text("File")), file_menu),
         (container(text("Actions")), actions_menu)
     )
-    .spacing(5.0)
-    .padding(Padding::new(4.0))
+    .spacing(7.0)
+    .padding(Padding::new(5.0))
     .draw_path(menu::DrawPath::Backdrop)
+    .style(|theme, status| {
+        let mut style = menu_bar::primary(theme, status);
+        style.bar_background = Color::from_rgba8(0, 0, 0, 0.0).into();
+        style
+    })
     .close_on_background_click_global(true);
 
     let base_view = Tabs::new(|tab| Message::Main(MainMessage::TabSelected(tab)))
         .push(
             Tab::Search,
-            TabLabel::Text(String::from("Search")),
+            TabLabel::Text(Tab::Search.to_string()),
             tabs::search::search_tab(app),
         )
         .push(
             Tab::Thresholds,
-            TabLabel::Text(String::from("Thresholds")),
+            TabLabel::Text(Tab::Thresholds.to_string()),
             app.view_thresholds(),
         )
         .set_active_tab(&app.tab)
@@ -89,7 +97,16 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
     let mut visible_tabs_count: u32 = 0;
 
     let tab_bar = {
-        let mut bar = row![];
+        let mut bar = if !&app.view_bar.is_empty() {
+            row![cw::closable_window_button(
+                "General",
+                MainMessage::OpenBaseView.into(),
+                None,
+                app.active_view == View::Base
+            )]
+        } else {
+            row![]
+        };
         for view in app.view_bar.iter() {
             if view == &View::Settings {
                 bar = bar.push(cw::closable_window_button(
@@ -119,7 +136,7 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
                 visible_tabs_count += 1;
             }
         }
-        bar.padding(1)
+        bar.padding(0)
     };
 
     let settings_window: Element<'_, Message> = sttngs_view::view(app);
@@ -127,41 +144,37 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
     let logs_window: Element<'_, Message> = app.logging_view.view().map(Message::Logging);
 
     let right_pane = match app.active_view {
-        View::Base => {
-            // if app.show_dialog && app.tab == {
-            //     stack![
-            //         base_view,
-            //         cs::backdrop(MainMessage::HideDialog.into()),
-            //         center(message_dialog(
-            //             &app.status_message,
-            //             &app.message_details,
-            //             MainMessage::HideDialog.into()
-            //         ))
-            //     ]
-            //     .into()
-            // } else {
-            base_view.into()
-            // }
-        }
+        View::Base => match app.dialog_type {
+            DialogType::Message => stack![
+                base_view,
+                cs::backdrop(MainMessage::HideDialog.into()),
+                center(cw::message_dialog(
+                    &app.message_status,
+                    &app.message_details,
+                    MainMessage::HideDialog.into()
+                ))
+            ]
+            .into(),
+            _ => base_view.into(),
+        },
         View::Settings => settings_window,
         View::Preview => preview_window,
         View::Logs => logs_window,
     };
 
     let content = column![
-        top_row,
+        container(top_row).style(|_| container::Style {
+            background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
+            ..Default::default()
+        }),
         if visible_tabs_count > 0 {
-            row![
-                cw::closable_window_button(
-                    "General",
-                    MainMessage::OpenBaseView.into(),
-                    None,
-                    app.active_view == View::Base
-                ),
-                tab_bar
-            ]
+            container(column![
+                tab_bar.padding(0),
+                iced::widget::rule::horizontal(2)
+            ])
+            .padding(Padding::new(0.0))
         } else {
-            row![tab_bar]
+            container(tab_bar)
         },
         container(right_pane).width(Length::Fill).padding(5),
     ]

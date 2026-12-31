@@ -1,14 +1,18 @@
+use std::collections::HashMap;
+
+use stores::pc::steam::SteamSearchType;
 use types::internal::data::{GameThreshold, SimpleGameThreshold};
 use types::internal::store::GameStore;
 
-use gss_app::app::enums::{SortColumn, SortOrder, StoreSearchResult, Tab, View};
 use gss_app::app::message::MainMessage;
 use gss_app::app::state::App;
-use gss_app::utils::pricing_utils::{SalesFetchResult, StoreFailures};
+use gss_app::app::types::{SortColumn, SortOrder, StoreFailures, StoreSearchResult, Tab, View};
+use gss_app::utils::log_utils::LogLevel;
+use gss_app::utils::pricing_utils::SalesFetchResult;
+use gss_app::views::logs::PruneResult;
 use gss_app::views::preview::PreviewMessage;
 use gss_app::views::settings::Page;
 use gss_tests::utils::tmp_setup;
-use std::collections::HashMap;
 
 const TMP_DIR_TITLE: &str = "gss_app";
 
@@ -87,6 +91,41 @@ pub mod search {
     }
 
     #[test]
+    fn steam_search_type_is_retained_when_search_starts() {
+        let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+        properties::load_properties()
+            .expect("Could not load properties before testing app behavior.");
+        properties::set_test_mode(true)
+            .expect("Could not enable test mode before testing app behavior.");
+
+        let mut app = App::new(String::new());
+        app.0.selected_stores = vec![GameStore::STEAM];
+        app.0.search_query = "Portal 2".into();
+
+        let _ = app
+            .0
+            .update(MainMessage::SteamSearchTypeChanged(SteamSearchType::CACHELESS).into());
+        let _ = app.0.update(MainMessage::StartSearch.into());
+
+        assert_eq!(app.0.steam_search_type, SteamSearchType::CACHELESS);
+        assert!(app.0.is_search_in_progress);
+        assert_eq!(app.0.pending_searches, 1);
+        assert_eq!(app.0.search_results_by_store[0].0, GameStore::STEAM);
+
+        let _ = app
+            .0
+            .update(MainMessage::SteamSearchTypeChanged(SteamSearchType::CACHED).into());
+        let _ = app.0.update(MainMessage::StartSearch.into());
+
+        assert_eq!(app.0.steam_search_type, SteamSearchType::CACHED);
+        assert!(app.0.is_search_in_progress);
+        assert_eq!(app.0.pending_searches, 1);
+        assert_eq!(app.0.search_results_by_store[0].0, GameStore::STEAM);
+
+        tmp_env.tear_down();
+    }
+
+    #[test]
     fn check_price_error_shows_dialog() {
         let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
         properties::load_properties()
@@ -99,9 +138,10 @@ pub mod search {
             PreviewMessage::GetSalesUpdated(Err("Could not find sales data".to_string())).into(),
         );
         assert!(app.0.preview_view.show_dialog);
+        assert!(!app.0.preview_view.message_details.is_empty());
         assert_eq!(
-            app.0.preview_view.message_details,
-            "An issue occurred while looking for game sales. Please check your internet connection or try again later."
+            app.0.preview_view.status_message,
+            LogLevel::ERROR.to_string()
         );
 
         tmp_env.tear_down();
@@ -593,6 +633,21 @@ pub mod logging {
     use super::*;
 
     #[test]
+    fn prune_summary_reports_partial_failure() {
+        let result = PruneResult {
+            selected: 3,
+            deleted: 2,
+            missing: 0,
+            failures: vec!["old.log: Permission denied".into()],
+        };
+
+        let summary = result.summary();
+
+        assert!(summary.contains("Deleted 2/3 log file(s)."));
+        assert!(summary.contains("old.log: Permission denied"));
+    }
+
+    #[test]
     fn log_start_search_with_no_stores() {
         let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
         properties::load_properties()
@@ -771,13 +826,13 @@ pub mod interface {
 
         let mut app = App::new(String::new());
         app.0.show_dialog = true;
-        app.0.status_message = "ERROR".into();
+        app.0.message_status = "ERROR".into();
         app.0.message_details = "Something went wrong".into();
 
         let _ = app.0.update(MainMessage::HideDialog.into());
 
         assert!(!app.0.show_dialog);
-        assert!(app.0.status_message.is_empty());
+        assert!(app.0.message_status.is_empty());
         assert!(app.0.message_details.is_empty());
 
         tmp_env.tear_down();

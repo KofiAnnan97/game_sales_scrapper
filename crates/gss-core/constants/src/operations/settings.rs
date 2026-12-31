@@ -12,3 +12,4 @@ pub static DISABLED_STATE: i32 = 0;
 pub const SELECTED_STORES: &str = "selected_stores";
 pub const ALIASES_ENABLED: &str = "alias_enabled";
 pub const ALLOW_ALIAS_REUSE_AFTER_CREATION: &str = "allow_alias_reuse_after_creation";
+pub const STEAM_CACHELESS: &str = "steam_cacheless";

@@ -1,4 +1,7 @@
-use constants::operations::settings::{DEFAULT_ALIAS_STATE, DISABLED_STATE, ENABLED_STATE};
+use constants::operations::{
+    settings::{DEFAULT_ALIAS_STATE, DISABLED_STATE, ENABLED_STATE},
+    versions::SETTINGS_VER,
+};
 use gss_tests::utils::tmp_setup;
 use operations::settings;
 use properties;
@@ -9,7 +12,7 @@ static TMP_DIR_TITLE: &str = "settings";
 
 #[test]
 fn get_available_stores() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties()
         .expect("Could not load properties for the available-stores test.");
@@ -31,12 +34,12 @@ fn get_available_stores() {
         available_stores
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn get_proper_store_name() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the store-name test.");
 
@@ -55,12 +58,12 @@ fn get_proper_store_name() {
         "Microsoft Store (PC)", store_name
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn get_selected_stores() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the selected-stores test.");
 
@@ -93,12 +96,12 @@ fn get_selected_stores() {
         GameStore::MICROSOFT_STORE_PC
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn get_alias_state() {
-    let _test_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the alias-state test.");
 
@@ -106,12 +109,58 @@ fn get_alias_state() {
         settings::get_alias_state().expect("Could not retrieve the alias-enabled setting.");
     assert!(are_aliases_enabled, "Aliases should be enabled.");
 
-    _test_env.tear_down();
+    tmp_env.tear_down();
+}
+
+#[test]
+fn is_steam_search_cacheless() {
+    let tmp_env =
+        tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
+    properties::load_properties().expect("Could not load properties for the steam cacheless test.");
+
+    let is_cacheless = settings::is_steam_search_cacheless()
+        .expect("Could not retrieve the steam_cacheless setting.");
+    assert!(
+        !is_cacheless,
+        "Steam search should default to the cached solution"
+    );
+    tmp_env.tear_down();
+}
+
+#[test]
+fn get_version() {
+    let tmp_env =
+        tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
+    properties::load_properties().expect("Could not load properties for the steam cacheless test.");
+
+    let version = settings::get_version().expect("Could not retrieve the version for the test");
+    assert_eq!(
+        SETTINGS_VER, version,
+        "Version should equal {} not {}",
+        SETTINGS_VER, version
+    );
+    tmp_env.tear_down();
+}
+
+#[test]
+fn is_up_to_date() {
+    let tmp_env =
+        tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
+    properties::load_properties().expect("Could not load properties for the steam cacheless test.");
+
+    let is_updated = settings::is_up_to_date().expect("Could check if the version up to date.");
+    assert!(
+        is_updated,
+        "Default version should be at the latest version"
+    );
+
+    // TODO: Add logic to update
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_selected_stores() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the selected-stores test.");
 
@@ -174,12 +223,12 @@ fn update_selected_stores() {
         );
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_alias_state() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the alias-state test.");
 
@@ -211,5 +260,30 @@ fn update_alias_state() {
         }
     }
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
+}
+
+#[test]
+fn update_steam_search_cacheless() {
+    let tmp_env =
+        tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
+    properties::load_properties().expect("Could not load properties for the alias-state test.");
+
+    let mut is_cacheless = settings::is_steam_search_cacheless()
+        .expect("Could not retrieve the steam_cacheless setting.");
+    assert!(
+        !is_cacheless,
+        "Steam search should default to the cached solution"
+    );
+
+    let _ = settings::update_steam_search_cacheless(true);
+
+    is_cacheless = settings::is_steam_search_cacheless()
+        .expect("Could not retrieve the steam_cacheless setting.");
+    assert!(
+        is_cacheless,
+        "Steam search should be set to cacheless option"
+    );
+
+    tmp_env.tear_down();
 }

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Hash, PartialEq, Eq)]
 pub struct App {
     #[serde(rename = "appid")]
     pub app_id: u32,
@@ -60,7 +60,7 @@ pub enum Requirements {
     Map(HashMap<String, String>),
 }
 
-#[derive(Deserialize, Serialize, Debug)]
+#[derive(Deserialize, Serialize, Debug, Default)]
 pub struct AppPrices {
     #[serde(flatten, skip_serializing_if = "HashMap::is_empty", default)]
     pub prices: HashMap<String, ResponseData>,

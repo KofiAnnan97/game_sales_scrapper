@@ -14,7 +14,7 @@ const TMP_DIR_TITLE: &str = "properties";
 
 #[test]
 fn create_properties_file() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     let properties_path = properties::get_properties_path().expect("Unit test setup failed.");
     assert!(Path::new(&properties_path).is_file());
@@ -70,29 +70,29 @@ fn create_properties_file() {
     );
     assert_eq!(
         json[PROP_PROJECT_PATH].as_str().unwrap(),
-        _tmp_env.temp_dir.display().to_string(),
+        tmp_env.temp_dir.display().to_string(),
         "Expected {} to be {} in properties file",
         PROP_PROJECT_PATH,
-        _tmp_env.temp_dir.display()
+        tmp_env.temp_dir.display()
     );
     assert_eq!(
         json[PROP_TEST_PATH].as_str().unwrap(),
-        _tmp_env
+        tmp_env
             .temp_dir
             .join(DEFAULT_TEST_DIR)
             .display()
             .to_string(),
         "Expected {} to be {} in properties file",
         PROP_TEST_PATH,
-        _tmp_env.temp_dir.join(DEFAULT_TEST_DIR).display()
+        tmp_env.temp_dir.join(DEFAULT_TEST_DIR).display()
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn load_properties_from_file() {
-    let _tmp_env =
+    let tmp_env =
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::get_properties_path().expect("Unit test setup failed.");
     let loaded_properties = properties::load_properties().expect("Properties should load");
@@ -145,23 +145,23 @@ fn load_properties_from_file() {
     );
     assert_eq!(
         loaded_properties[PROP_PROJECT_PATH].as_str().unwrap(),
-        _tmp_env.temp_dir.display().to_string()
+        tmp_env.temp_dir.display().to_string()
     );
     assert_eq!(
         loaded_properties[PROP_TEST_PATH].as_str().unwrap(),
-        _tmp_env
+        tmp_env
             .temp_dir
             .join(DEFAULT_TEST_DIR)
             .display()
             .to_string()
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn sub_directories_created() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     properties::get_properties_path().expect("Unit test setup failed.");
 
     let data_path =
@@ -171,21 +171,21 @@ fn sub_directories_created() {
 
     assert_eq!(
         data_path,
-        _tmp_env.temp_dir.join(DATA_DIR).display().to_string()
+        tmp_env.temp_dir.join(DATA_DIR).display().to_string()
     );
     assert_eq!(
         config_path,
-        _tmp_env.temp_dir.join(CONFIG_DIR).display().to_string()
+        tmp_env.temp_dir.join(CONFIG_DIR).display().to_string()
     );
     assert!(Path::new(&data_path).is_dir());
     assert!(Path::new(&config_path).is_dir());
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }
 
 #[test]
 fn update_properties_from_env() {
-    let _tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
+    let tmp_env = tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), Vec::new());
     let mut steam_api_key_val = "INITIAL";
     let mut recipient_email_val = "recipient@example.com";
     let mut smtp_host_val = "smtp.initial.com";
@@ -201,9 +201,9 @@ fn update_properties_from_env() {
         smtp_email_val,
         smtp_username_val,
         smtp_password_val,
-        &_tmp_env.temp_dir,
+        &tmp_env.temp_dir,
     );
-    general::write_file(&_tmp_env.temp_dir, ENV_FILENAME, &env_data)
+    general::write_file(&tmp_env.temp_dir, ENV_FILENAME, &env_data)
         .expect("Could not update the file.");
 
     steam_api_key_val = "UPDATED";
@@ -221,10 +221,10 @@ fn update_properties_from_env() {
         smtp_email_val,
         smtp_username_val,
         smtp_password_val,
-        &_tmp_env.temp_dir,
+        &tmp_env.temp_dir,
     );
     // println!("Env data:\n{}", env_data);
-    general::write_file(&_tmp_env.temp_dir, ENV_FILENAME, &env_data)
+    general::write_file(&tmp_env.temp_dir, ENV_FILENAME, &env_data)
         .expect("Could not update file.");
 
     unsafe {
@@ -238,7 +238,7 @@ fn update_properties_from_env() {
         env::remove_var(PROJECT_PATH_ENV);
         env::remove_var(TEST_PATH_ENV);
     }
-    env::set_current_dir(&_tmp_env.temp_dir)
+    env::set_current_dir(&tmp_env.temp_dir)
         .expect("Could not set the current directory to the temporary test directory.");
 
     properties::update_properties_from_env()
@@ -302,16 +302,16 @@ fn update_properties_from_env() {
     assert_eq!(decrypted_smtp_pwd, smtp_password_val);
     assert_eq!(
         updated_properties[PROP_PROJECT_PATH].as_str().unwrap(),
-        _tmp_env.temp_dir.display().to_string()
+        tmp_env.temp_dir.display().to_string()
     );
     assert_eq!(
         updated_properties[PROP_TEST_PATH].as_str().unwrap(),
-        _tmp_env
+        tmp_env
             .temp_dir
             .join(DEFAULT_TEST_DIR)
             .display()
             .to_string()
     );
 
-    _tmp_env.tear_down();
+    tmp_env.tear_down();
 }

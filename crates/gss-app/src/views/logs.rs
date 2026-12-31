@@ -69,6 +69,35 @@ impl From<String> for Screen {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct PruneResult {
+    pub selected: usize,
+    pub deleted: usize,
+    pub missing: usize,
+    pub failures: Vec<String>,
+}
+
+impl PruneResult {
+    pub fn summary(&self) -> String {
+        let mut summary = if self.selected == 0 {
+            "No log files were selected for pruning.".into()
+        } else {
+            format!("Deleted {}/{} log file(s).", self.deleted, self.selected)
+        };
+
+        if self.missing > 0 {
+            summary.push_str(&format!("\n{} log file(s) don't exist.", self.missing));
+        }
+
+        if !self.failures.is_empty() {
+            summary.push_str("\nFailed to delete:\n");
+            summary.push_str(&self.failures.join("\n"));
+        }
+
+        summary
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum LoggingMessage {
     LevelChanged(usize),
@@ -78,6 +107,7 @@ pub enum LoggingMessage {
     ToggleLogsToRemove(usize, bool),
     DeleteLogs,
     DeleteAllButCurrent,
+    PruneCompleted(PruneResult),
     PruneAllLogs(bool),
     LogWindowLoaded(u64, String, LogState),
     ShowLoading(u64),
@@ -241,55 +271,9 @@ impl LoggingView {
                 self.sync_prune_all();
                 Task::none()
             }
-            LoggingMessage::DeleteAllButCurrent => {
-                let current_file_name = log_utils::get_filename(&self.curr_file_path);
-                let mut deleted_files = Vec::new();
-                self.log_items.retain_mut(|item| {
-                    if item.file_name == current_file_name {
-                        true
-                    } else {
-                        match log_utils::delete_log(&item.file_name) {
-                            Ok(true) => {
-                                deleted_files.push(item.file_name.clone());
-                                false
-                            }
-                            Ok(false) => true,
-                            Err(_) => true,
-                        }
-                    }
-                });
-                for file_name in deleted_files {
-                    self.remove_historical_log_cache(&file_name);
-                }
-                self.prune_all = false;
-                self.normalize_selection();
-                self.schedule_selected_log_window(0, true)
-            }
-            LoggingMessage::DeleteLogs => {
-                let current_file_name = log_utils::get_filename(&self.curr_file_path);
-                let mut deleted_files = Vec::new();
-                self.log_items.retain_mut(|item| {
-                    if item.file_name != current_file_name && item.checked {
-                        match log_utils::delete_log(&item.file_name) {
-                            Ok(true) => {
-                                deleted_files.push(item.file_name.clone());
-                                false
-                            }
-                            Ok(false) => true,
-                            Err(_) => true,
-                        }
-                    } else {
-                        true
-                    }
-                });
-
-                for file_name in deleted_files {
-                    self.remove_historical_log_cache(&file_name);
-                }
-                self.prune_all = false;
-                self.normalize_selection();
-                self.schedule_selected_log_window(0, true)
-            }
+            LoggingMessage::DeleteAllButCurrent => self.prune_logs(true),
+            LoggingMessage::DeleteLogs => self.prune_logs(false),
+            LoggingMessage::PruneCompleted(_) => Task::none(),
             LoggingMessage::PruneAllLogs(toggle) => {
                 let current_file_name = log_utils::get_filename(&self.curr_file_path);
                 self.prune_all = toggle;
@@ -522,6 +506,53 @@ impl LoggingView {
             .or_else(|| self.log_items.first());
 
         self.log_file_selected = item.map(|item| item.file_name.clone());
+    }
+
+    fn prune_logs(&mut self, delete_all: bool) -> Task<LoggingMessage> {
+        let current_file_name = log_utils::get_filename(&self.curr_file_path);
+        let mut result = PruneResult {
+            selected: self
+                .log_items
+                .iter()
+                .filter(|item| item.file_name != current_file_name && (delete_all || item.checked))
+                .count(),
+            ..PruneResult::default()
+        };
+        let mut removed_files = Vec::new();
+
+        self.log_items.retain_mut(|item| {
+            if (item.file_name == current_file_name) || (!delete_all && !item.checked) {
+                return true;
+            }
+
+            match log_utils::delete_log(&item.file_name) {
+                Ok(true) => {
+                    result.deleted += 1;
+                    removed_files.push(item.file_name.clone());
+                    false
+                }
+                Ok(false) => {
+                    result.missing += 1;
+                    removed_files.push(item.file_name.clone());
+                    false
+                }
+                Err(e) => {
+                    result.failures.push(format!("{}: {}", item.file_name, e));
+                    true
+                }
+            }
+        });
+
+        for file_name in removed_files {
+            self.remove_historical_log_cache(&file_name);
+        }
+        self.prune_all = false;
+        self.normalize_selection();
+
+        Task::batch([
+            self.schedule_selected_log_window(0, true),
+            Task::done(LoggingMessage::PruneCompleted(result)),
+        ])
     }
 
     fn sync_prune_all(&mut self) {

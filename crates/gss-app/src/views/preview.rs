@@ -1,14 +1,15 @@
-use std::sync::Arc;
-use std::time::Duration;
-
-use constants::icons::RETRY;
+use iced::widget::image::{Allocation, Error as ImageError, Handle, allocate};
 use iced::widget::{
     Button, Checkbox, Column, Container, Scrollable, TextInput, button, center, column, container,
     pick_list, row, scrollable, stack, text,
 };
 use iced::{Alignment, Element, Font, Length, Task, clipboard, font};
+use std::sync::Arc;
+use std::time::Duration;
 use stores::search::provider::SearchProvider;
 use tokio::sync::Semaphore;
+
+use constants::icons::RETRY;
 use types::internal::filtering::*;
 use types::internal::store::{DEFAULT_CONCURRENCY_LIMIT, GameStore};
 
@@ -17,6 +18,7 @@ use crate::components::custom_styles::{self as cs, bold_text};
 use crate::components::custom_widgets::{
     self as cw, game_comparison_row, game_sale_row, game_store_card,
 };
+use crate::utils::file_utils::{fallback_image, load_url_image_with_fallback};
 use crate::utils::log_utils::LogLevel;
 use crate::utils::pricing_utils::{
     SALES_FAILURE_SEPARATOR, SalesCache, SalesFetchResult, StoreSale, check_prices_for_display,
@@ -62,6 +64,9 @@ pub enum PreviewMessage {
     Tick,
     GetSales(Result<SalesFetchResult, String>),
     GetSalesUpdated(Result<SalesFetchResult, String>),
+    ImageLoaded(String, String, Handle),
+    ImageAllocated(String, String, Result<Allocation, ImageError>),
+    FallbackImageAllocated(String, String, Result<Allocation, ImageError>),
     CopyLinkToClipboard(String, String),
     ResetCopyMessage,
     ResetToSales,
@@ -87,7 +92,7 @@ pub struct PreviewView {
     filtered_sale_idxs: Vec<usize>,
     is_price_check_in_progress: bool,
     price_check_loading_frame: usize,
-    status_message: String,
+    pub status_message: String,
     pub message_details: String,
     pub show_dialog: bool,
 }
@@ -206,9 +211,7 @@ impl PreviewView {
                     }
                     Err(err_msg) => {
                         self.status_message = LogLevel::ERROR.to_string();
-                        self.message_details = "An issue occurred while looking for game sales. \
-                            Please check your internet connection or try again later."
-                            .into();
+                        self.message_details = err_msg.to_string();
                         self.show_dialog = true;
                         (
                             LogLevel::ERROR,
@@ -216,7 +219,101 @@ impl PreviewView {
                         )
                     }
                 };
-                Task::done(PreviewMessage::SendLogEvent(level, log_msg))
+
+                let mut tasks = self
+                    .sales_cache
+                    .store_sales
+                    .iter()
+                    .filter(|sale| sale.icon_handler.is_none())
+                    .map(|sale| {
+                        let game_id = sale.game_id.clone();
+                        let icon_url = sale.info.icon_link.clone();
+
+                        Task::perform(
+                            {
+                                let image_url = icon_url.clone();
+                                async move { load_url_image_with_fallback(&image_url).await }
+                            },
+                            move |handle| PreviewMessage::ImageLoaded(game_id, icon_url, handle),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+
+                tasks.push(Task::done(PreviewMessage::SendLogEvent(level, log_msg)));
+                Task::batch(tasks)
+            }
+            PreviewMessage::ImageLoaded(game_id, icon_url, handler) => {
+                // Retrieve mutable store sale
+                let sale_option = self
+                    .sales_cache
+                    .store_sales
+                    .iter()
+                    .find(|sale| sale.game_id == game_id && sale.info.icon_link == icon_url);
+
+                if sale_option.is_some() {
+                    // Create image allocation for immediate rendering
+                    allocate(handler).map(move |alloc| {
+                        let id = game_id.clone();
+                        let image_url = icon_url.clone();
+                        PreviewMessage::ImageAllocated(id, image_url, alloc)
+                    })
+                } else {
+                    Task::none()
+                }
+            }
+            PreviewMessage::ImageAllocated(game_id, icon_url, icon_allocation) => {
+                // Retrieve mutable store sale
+                let sale_option = self
+                    .sales_cache
+                    .store_sales
+                    .iter_mut()
+                    .find(|sale| sale.game_id == game_id && sale.info.icon_link == icon_url);
+
+                if sale_option.is_none() {
+                    return Task::none();
+                }
+
+                match icon_allocation {
+                    Ok(alloc) => {
+                        // Update store sale with image handle and allocation
+                        if let Some(sale) = sale_option {
+                            sale.icon_handler = Some(alloc.handle().clone());
+                            sale.icon_allocation = Some(alloc);
+                        }
+
+                        self.sales_cache.comparisons =
+                            compare_prices(&self.sales_cache.store_sales);
+                        Task::none()
+                    }
+                    // Use fallback image if allocation fails
+                    Err(_) => allocate(fallback_image()).map(move |alloc| {
+                        let id = game_id.clone();
+                        let image_url = icon_url.clone();
+                        PreviewMessage::FallbackImageAllocated(id, image_url, alloc)
+                    }),
+                }
+            }
+            PreviewMessage::FallbackImageAllocated(game_id, icon_url, fallback_allocation) => {
+                // Retrieve mutable store sale
+                let sale_option = self
+                    .sales_cache
+                    .store_sales
+                    .iter_mut()
+                    .find(|sale| sale.game_id == game_id && sale.info.icon_link == icon_url);
+
+                if sale_option.is_none() {
+                    return Task::none();
+                }
+
+                // Update image handle and allocation with fallback image
+                if let Ok(alloc) = fallback_allocation
+                    && let Some(sale) = sale_option
+                {
+                    sale.icon_handler = Some(alloc.handle().clone());
+                    sale.icon_allocation = Some(alloc);
+                    self.sales_cache.comparisons = compare_prices(&self.sales_cache.store_sales);
+                }
+                Task::none()
             }
             PreviewMessage::ResetToSales => {
                 self.active_view = PreviewDisplayed::Sales;
@@ -237,7 +334,6 @@ impl PreviewView {
                 } else {
                     Task::none()
                 }
-                // Task::none()
             }
             PreviewMessage::PreviewStoreChanged(choice) => {
                 self.preview_selected_store = Some(choice);

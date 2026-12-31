@@ -79,7 +79,7 @@ pub struct GameInfo {
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     ratings: Vec<HashMap<String, String>>,
     #[serde(rename = "releaseDate")]
-    release_date: String,
+    release_date: Option<String>,
     #[serde(rename = "reviewsCount")]
     reviews_count: u32,
     #[serde(rename = "reviewsRating")]
@@ -118,7 +118,7 @@ impl GameInfoBuilder {
             price: Option::from(price_info),
             c_horizontal: icon_link,
             store_link: store_page_link,
-            c_vertical: "".to_string(),
+            c_vertical: String::new(),
             developers: vec![],
             editions: vec![],
             features: vec![],
@@ -126,15 +126,15 @@ impl GameInfoBuilder {
             genres: vec![],
             logo: None,
             os: vec![],
-            product_state: "".to_string(),
-            product_type: "".to_string(),
+            product_state: String::new(),
+            product_type: String::new(),
             publishers: vec![],
             ratings: vec![],
-            release_date: "".to_string(),
+            release_date: Some(String::new()),
             reviews_count: 0,
             reviews_rating: 0,
             screenshots: vec![],
-            slug: "".to_string(),
+            slug: String::new(),
             store_release_date: None,
             tags: vec![],
             user_pref_lang: Default::default(),

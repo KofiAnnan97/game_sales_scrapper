@@ -1,13 +1,14 @@
 use iced::widget::image::Handle;
 use iced::widget::table::Table;
 use iced::widget::{Container, Image, Text, button, column, container, row, slider, table, text};
-use iced::{Alignment, Background, Color, Renderer, Theme, alignment::Horizontal};
+use iced::{Alignment, Background, Border, Color, Renderer, Theme, alignment::Horizontal};
 use iced::{Alignment::Center, Element, Length, alignment};
-use iced_aw::iced_aw_font;
+use iced_aw::{Spinner, iced_aw_font};
 
 use types::internal::data::SaleInfo;
 use types::internal::store::GameStore;
 
+use crate::app::constants::{DEFAULT_IMG_HEIGHT, DEFAULT_SPINNER_SIZE};
 use crate::app::message::Message;
 use crate::components::custom_styles::{
     best_price_style, bold_text, cmp_row_style, custom_button_style, dialog_style,
@@ -190,13 +191,9 @@ pub fn game_store_card<'a, M: Clone + 'static>(
     on_link_click: impl Fn(String, String) -> M + 'static,
 ) -> Container<'a, M> {
     let discount: String = format!("{}% OFF", data.info.discount_percentage);
-    let handler = data
-        .icon_handler
-        .clone()
-        .unwrap_or_else(|| Handle::from_bytes(vec![]));
     container(
         row![
-            container(Image::new(handler).height(100))
+            container(game_image(data.icon_handler.clone()))
                 .align_y(Alignment::Center)
                 .padding(10),
             column![
@@ -246,14 +243,10 @@ pub fn store_price_cell<M: Clone + 'static>(
 }
 
 pub fn game_sale_row<M: Clone + 'static>(data: &StoreSale, idx: usize) -> Container<'_, M> {
-    let handler = data
-        .icon_handler
-        .clone()
-        .unwrap_or_else(|| Handle::from_bytes(vec![]));
     container(
         row![
             row![
-                container(Image::new(handler).height(100))
+                container(game_image(data.icon_handler.clone()))
                     .align_y(Alignment::Center)
                     .padding(10),
                 text(data.info.title.clone())
@@ -275,12 +268,6 @@ pub fn game_comparison_row<M: Clone + 'static>(
     data: &SaleInfoCompare,
     idx: usize,
 ) -> Container<'_, M> {
-    // Retrieve image handler from struct
-    let handler = data
-        .icon_handler
-        .clone()
-        .unwrap_or_else(|| Handle::from_bytes(vec![]));
-
     // Retrieve store(s) with lowest price
     let mut steam_lowest = data
         .lowest_price_stores
@@ -312,7 +299,7 @@ pub fn game_comparison_row<M: Clone + 'static>(
     container(
         row![
             row![
-                container(Image::new(handler).height(100))
+                container(game_image(data.icon_handler.clone()))
                     .align_y(Alignment::Center)
                     .padding(10),
                 text(data.title.clone())
@@ -347,8 +334,41 @@ pub fn message_dialog<'a, M: Clone + 'static>(
         .spacing(24)
         .padding(24),
     )
-    .width(360)
-    .max_width(360)
+    .width(400)
+    .max_width(400)
+    .style(dialog_style)
+}
+
+pub fn option_dialog<'a, M: Clone + 'static>(
+    title: &'a str,
+    body: &'a str,
+    option_1: &'a str,
+    message_1: M,
+    option_2: &'a str,
+    message_2: M,
+) -> Container<'a, M> {
+    container(
+        column![
+            text(title),
+            text(body)
+                .size(16)
+                .width(Length::Fill)
+                .align_x(Horizontal::Center),
+            column![
+                row![
+                    button(option_1).padding([8, 24]).on_press(message_1),
+                    button(option_2).padding([8, 24]).on_press(message_2)
+                ]
+                .spacing(15)
+            ]
+            .width(Length::Fill)
+            .align_x(Horizontal::Right),
+        ]
+        .spacing(24)
+        .padding(24),
+    )
+    .width(400)
+    .max_width(400)
     .style(dialog_style)
 }
 
@@ -401,6 +421,13 @@ where
     .into()
 }
 
+fn game_image<M: Clone + 'static>(handler: Option<Handle>) -> Element<'static, M> {
+    match handler {
+        Some(handler) => Image::new(handler).height(DEFAULT_IMG_HEIGHT).into(),
+        None => image_loading(DEFAULT_IMG_HEIGHT, DEFAULT_SPINNER_SIZE),
+    }
+}
+
 // Simple Animations
 
 pub fn text_loading_indicator<'a>(
@@ -414,4 +441,27 @@ pub fn text_loading_indicator<'a>(
         ".".repeat((current_frame % frame_size) + 1)
     ))
     .size(16)
+}
+
+pub fn image_loading<M: Clone + 'static>(height: f32, circle_size: f32) -> Element<'static, M> {
+    container(
+        Spinner::new()
+            .width(0.6 * height)
+            .height(0.6 * height)
+            .circle_radius(circle_size),
+    )
+    .width(Length::Fixed(height))
+    .height(Length::Fixed(height))
+    .center_x(Length::Fixed(height))
+    .center_y(Length::Fixed(height))
+    .style(|_| container::Style {
+        background: Some(Background::Color(Color::from_rgb8(128, 128, 128))),
+        border: Border {
+            width: 1.0,
+            color: Color::WHITE,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .into()
 }
