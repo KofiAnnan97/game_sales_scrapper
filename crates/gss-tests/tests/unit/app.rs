@@ -7,6 +7,7 @@ use types::internal::store::GameStore;
 use gss_app::app::message::MainMessage;
 use gss_app::app::state::App;
 use gss_app::app::types::{SortColumn, SortOrder, StoreFailures, StoreSearchResult, Tab, View};
+use gss_app::utils::log_utils::LogLevel;
 use gss_app::utils::pricing_utils::SalesFetchResult;
 use gss_app::views::logs::PruneResult;
 use gss_app::views::preview::PreviewMessage;
@@ -137,9 +138,10 @@ pub mod search {
             PreviewMessage::GetSalesUpdated(Err("Could not find sales data".to_string())).into(),
         );
         assert!(app.0.preview_view.show_dialog);
+        assert!(!app.0.preview_view.message_details.is_empty());
         assert_eq!(
-            app.0.preview_view.message_details,
-            "An issue occurred while looking for game sales. Please check your internet connection or try again later."
+            app.0.preview_view.status_message,
+            LogLevel::ERROR.to_string()
         );
 
         tmp_env.tear_down();

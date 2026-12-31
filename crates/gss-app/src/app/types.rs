@@ -1,9 +1,18 @@
-use std::io;
+use std::{fmt::Display, io};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tab {
     Search,
     Thresholds,
+}
+
+impl Display for Tab {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Tab::Search => write!(f, "Search"),
+            Tab::Thresholds => write!(f, "Thresholds"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -92,7 +92,7 @@ pub struct PreviewView {
     filtered_sale_idxs: Vec<usize>,
     is_price_check_in_progress: bool,
     price_check_loading_frame: usize,
-    status_message: String,
+    pub status_message: String,
     pub message_details: String,
     pub show_dialog: bool,
 }
@@ -211,9 +211,7 @@ impl PreviewView {
                     }
                     Err(err_msg) => {
                         self.status_message = LogLevel::ERROR.to_string();
-                        self.message_details = "An issue occurred while looking for game sales. \
-                            Please check your internet connection or try again later."
-                            .into();
+                        self.message_details = err_msg.to_string();
                         self.show_dialog = true;
                         (
                             LogLevel::ERROR,

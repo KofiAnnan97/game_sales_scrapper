@@ -21,8 +21,8 @@
     - [X] Add a feedback message to the "Prune all logs" button in Settings
     - [X] Don't allow the user to click `Add Threshold` if the skipped store count equals the selected store count
     - [X] Only update settings if necessary values change (currently updated unconditionally)
-    - [ ] Bulk insert does not complete properly
-    - [ ] Add error message for threshold data if part of it is invalid (silently fails and returns empty list)
+    - [X] Fix UI elements for bulk insert
+    - [X] Add an error message when threshold data is corrupted (it currently fails silently and returns empty list)
   - Command Line
     - [X] When getting Steam sales, a failed batch currently loses the entire batch's results (if the initial call succeeds, it should fail only for results that could not be retrieved)
     - [X] Don't update the store-search loading animation when the selected store count changes
