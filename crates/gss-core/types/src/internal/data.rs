@@ -76,7 +76,6 @@ pub struct ThresholdDataV0 {
     pub thresholds: Vec<GameThreshold>,
 }
 
-
 // Version 1
 
 #[derive(Debug, Serialize, Deserialize)]
