@@ -81,12 +81,12 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
     let base_view = Tabs::new(|tab| Message::Main(MainMessage::TabSelected(tab)))
         .push(
             Tab::Search,
-            TabLabel::Text(String::from("Search")),
+            TabLabel::Text(Tab::Search.to_string()),
             tabs::search::search_tab(app),
         )
         .push(
             Tab::Thresholds,
-            TabLabel::Text(String::from("Thresholds")),
+            TabLabel::Text(Tab::Thresholds.to_string()),
             app.view_thresholds(),
         )
         .set_active_tab(&app.tab)
@@ -164,7 +164,7 @@ pub fn view(app: &App, window_id: window::Id) -> Element<'_, Message> {
 
     let content = column![
         container(top_row).style(|_| container::Style {
-            background: Some(Color::from_rgba8(0, 0, 0, 0.5).into()),
+            background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
             ..Default::default()
         }),
         if visible_tabs_count > 0 {

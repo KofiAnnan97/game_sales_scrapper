@@ -55,7 +55,7 @@ cargo test -- --test-threads=1
 ## CLI
 Use the`--help` flag in command line to get more information on the supported commands. Here's a brief description and example of each command.
 - `config` := sets what storefronts are used to search for games and enable aliases for game titles (enabled by default). 
-    - `settings` := determine which storefront to search, whether aliases are enabled for games, and whether an alias can be reused (useful for different editions of the same product)
+    - `settings` := determine which storefront to search, whether aliases are enabled for games, whether an alias can be reused (useful for different editions of the same product), and whether Steam games are cached
     -  `properties` := set the properties based on `.env` file or command line
         - `-z` := toggles whether the testing mode is enabled (if enabled script uses the `TEST_PATH` environment variable)
   ```commandline
@@ -120,4 +120,4 @@ Run the following command to open the application.
 ```
 gss-app
 ```
-![](./docs/resources/search_demo.gif)
+![](./docs/resources/gss_0.3.3_search_demo.gif)

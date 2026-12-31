@@ -12,7 +12,6 @@ async fn add_steam_game() {
         tmp_setup::setup_tmp_environment(TMP_DIR_TITLE, Vec::new(), tmp_setup::test_dotenv_vars());
     properties::load_properties().expect("Could not load properties for the Steam game test.");
 
-    // delete_thresholds();
     let client = reqwest::Client::new();
     let app = threshold_stubs::test_steam_app();
     let game_title = &app.name.clone();

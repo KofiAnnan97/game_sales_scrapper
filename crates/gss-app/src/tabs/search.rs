@@ -153,21 +153,16 @@ pub fn search_tab(app: &App) -> Element<'_, Message> {
         button
     } else {
         let mut button = Button::new(text("Search All")).padding(6);
-        if !app.is_search_in_progress {
+        if !app.bulk_search_used && !app.is_search_in_progress {
             button = button.on_press(MainMessage::ExecuteBulkInsert.into());
         }
         button
     };
 
-    let search_button = if app.bulk_search_used {
-        Button::new(text("Search")).padding(6)
-    } else {
-        let mut button = Button::new(text("Search")).padding(6);
-        if !app.is_search_in_progress {
-            button = button.on_press(MainMessage::StartSearch.into());
-        }
-        button
-    };
+    let mut search_button = Button::new(text("Search")).padding(6);
+    if !app.bulk_search_used && !app.is_search_in_progress {
+        search_button = search_button.on_press(MainMessage::StartSearch.into());
+    }
 
     let reset_button = if !app.is_search_in_progress {
         Button::new(text("Reset"))

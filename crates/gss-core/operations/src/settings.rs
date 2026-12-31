@@ -57,7 +57,7 @@ pub fn load_data() -> Result<SettingsDataV1, FileOperationError> {
     parse_settings(&data)
 }
 
-fn update_settings(value: &Value, err_msg: &str) -> Result<(), FileOperationError> {
+fn write_to_file(value: &Value, err_msg: &str) -> Result<(), FileOperationError> {
     let settings_str = serde_json::to_string_pretty(&value)?;
     general::write_to_file(get_path()?, settings_str)
         .map_err(|e| FileOperationError::Message(format!("{} due to {}", err_msg, e)))?;
@@ -115,7 +115,7 @@ pub fn update_selected_stores(selected: Vec<GameStore>) -> Result<(), FileOperat
     unique_stores.dedup();
     settings.selected_stores = unique_stores;
     let settings_val = serde_json::to_value(settings)?;
-    update_settings(&settings_val, "Cannot update store search settings")
+    write_to_file(&settings_val, "Cannot update store search settings")
 }
 
 pub fn update_alias_state(is_enabled: i32) -> Result<(), FileOperationError> {
@@ -127,7 +127,7 @@ pub fn update_alias_state(is_enabled: i32) -> Result<(), FileOperationError> {
     };
     settings.alias_enabled = enabled_status as u32;
     let settings_val = serde_json::to_value(settings)?;
-    update_settings(&settings_val, "Cannot set state of aliases")
+    write_to_file(&settings_val, "Cannot set state of aliases")
 }
 
 pub fn update_alias_reuse_state(is_enabled: i32) -> Result<(), FileOperationError> {
@@ -139,21 +139,21 @@ pub fn update_alias_reuse_state(is_enabled: i32) -> Result<(), FileOperationErro
     };
     settings.allow_alias_reuse_after_creation = enabled_status as u32;
     let settings_val = serde_json::to_value(&settings)?;
-    update_settings(&settings_val, "Cannot set state of alias duplicates")
+    write_to_file(&settings_val, "Cannot set state of alias duplicates")
 }
 
 pub fn update_steam_search_cacheless(is_enabled: bool) -> Result<(), FileOperationError> {
     let mut settings = load_data()?;
     settings.steam_cacheless = is_enabled;
     let settings_val = serde_json::to_value(&settings)?;
-    update_settings(&settings_val, "Cannot set state for steam search type")
+    write_to_file(&settings_val, "Cannot set state for steam search type")
 }
 
 pub fn clear_selected_stores() -> Result<(), FileOperationError> {
     let mut settings = load_data()?;
     settings.selected_stores.clear();
     let settings_val = serde_json::to_value(&settings)?;
-    update_settings(&settings_val, "Cannot clear store search settings")
+    write_to_file(&settings_val, "Cannot clear store search settings")
 }
 
 pub fn list_selected_stores() -> Result<(), FileOperationError> {

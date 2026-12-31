@@ -69,7 +69,7 @@ impl App {
             // TODO: Add auto advance to settings under app
             auto_advance_enabled: false,
             // TODO: get current default value or return DEBUG
-            default_log_level: "DEBUG".into(),
+            default_log_level: LogLevel::DEBUG.to_string(),
             // Search
             search_provider: SearchProvider::new(DEFAULT_CONCURRENCY_LIMIT).unwrap_or_else(|_| {
                 SearchProvider {
@@ -93,7 +93,7 @@ impl App {
             bulk_simple_threshs: Vec::new(),
             bulk_search_index: 0,
             bulk_search_used: false,
-            thresholds: thresholds::load_thresholds().unwrap_or_default(),
+            thresholds: Vec::new(),
             threshold_alias_edits: Vec::new(),
             threshold_price_edits: Vec::new(),
             threshold_sort_column: None,
@@ -112,6 +112,7 @@ impl App {
             manual_prune_open: false,
         };
 
+        app.get_thresholds();
         app.sync_threshold_edits();
         (app, task.map(|id| MainMessage::MainWindowOpened(id).into()))
     }
@@ -435,7 +436,6 @@ impl App {
                             self.bulk_simple_threshs =
                                 csv::parse_game_prices_from_str(&data).unwrap_or_default();
                             self.bulk_search_index = 0;
-                            self.bulk_search_used = !self.bulk_simple_threshs.is_empty();
                             if self.bulk_simple_threshs.is_empty() {
                                 log_msg = format!(
                                     "Could not convert {:?} to the Simple Game Threshold format. Check that csv file is properly formatted.",
@@ -566,23 +566,10 @@ impl App {
                     self.current_store_search_idx += 1;
                     let (game_store, _) =
                         &self.search_results_by_store[self.current_store_search_idx];
-                    //     if results.is_empty() {
-                    //         let query = self.search_query.clone();
                     self.logger.info(
                         Screen::Search,
                         &format!("Searching {}", game_store.get_name()),
                     );
-                //         let game_store_clone = *game_store;
-                //         let provider = Arc::new(self.search_provider.clone());
-                //         return Task::perform(
-                //             async move {
-                //                 perform_store_search_v2(query, game_store_clone, &provider).await
-                //             },
-                //             move |result| {
-                //                 MainMessage::StoreSearchCompleted(game_store_clone, result).into()
-                //             },
-                //         );
-                //     }
                 } else {
                     self.logger.info(Screen::Search, "Reached last store.");
                 }
@@ -613,7 +600,8 @@ impl App {
                 };
 
                 let alias = self.add_alias.trim().to_string();
-                let mut thresholds_list = thresholds::load_thresholds().unwrap_or_default();
+                self.get_thresholds();
+                let mut thresholds_list = self.thresholds.clone();
                 let mut added_titles = HashSet::new();
                 let mut added_count = 0;
 
@@ -676,7 +664,7 @@ impl App {
                     added_titles.iter().for_each(|title| {
                         let _ = thresholds::update_threshold_alias(title.to_owned(), &alias);
                     });
-                    self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+                    self.get_thresholds();
                     self.sync_threshold_edits();
                     self.search_results_by_store.clear();
                     self.selected_results_by_store.clear();
@@ -698,6 +686,8 @@ impl App {
                             return self.start_game_search(self.search_query.clone());
                         }
                         self.bulk_search_used = false;
+                        self.bulk_simple_threshs.clear();
+                        self.search_query.clear();
                         self.logger
                             .info(Screen::Search, "Finished processing games from CSV file.")
                     }
@@ -1000,7 +990,7 @@ impl App {
                         }
                     }
                 }
-                self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+                self.get_thresholds();
                 self.sync_threshold_edits();
                 self.logger
                     .info(Screen::Thresholds, "Threshold row updated");
@@ -1026,7 +1016,7 @@ impl App {
                             self.show_dialog = true;
                         }
                     };
-                    self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+                    self.get_thresholds();
                     self.sync_threshold_edits();
                 }
                 Task::none()
@@ -1229,8 +1219,25 @@ impl App {
         thrshlds_view::thresholds_tab(self)
     }
 
+    fn get_thresholds(&mut self) {
+        self.thresholds = match thresholds::load_thresholds() {
+            Ok(thresholds) => thresholds,
+            Err(e) => {
+                self.dialog_type = DialogType::Message;
+                self.message_status = LogLevel::ERROR.to_string();
+                let err_msg = format!("Could not load threshold due to the following error: {}", e);
+                self.logger.error(Screen::None, &err_msg);
+                if self.message_details.is_empty() {
+                    self.message_details = err_msg;
+                }
+                self.show_dialog = true;
+                Vec::new()
+            }
+        };
+    }
+
     fn refresh_state(&mut self) {
-        self.thresholds = thresholds::load_thresholds().unwrap_or_default();
+        self.get_thresholds();
         self.sync_threshold_edits();
         self.available_stores = settings::get_available_stores();
         self.selected_stores = settings::get_selected_stores().unwrap_or_default();

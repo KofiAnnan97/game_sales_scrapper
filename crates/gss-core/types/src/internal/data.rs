@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, fmt::Debug};
 
 // DATA IN TRANSIT
 
@@ -12,20 +13,42 @@ pub struct SaleInfo {
     pub store_page_link: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SimpleGameThreshold {
     pub name: String,
     pub price: f64,
 }
 
-#[derive(Debug, Clone)]
+impl Debug for SimpleGameThreshold {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "({}, {})", self.name, self.price)
+    }
+}
+
+#[derive(Clone)]
 pub struct SimpleAliasedGameThreshold {
     pub name: String,
     pub alias: String,
     pub price: f64,
 }
 
-#[derive(Deserialize, Serialize, Debug)]
+impl Debug for SimpleAliasedGameThreshold {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "({} [{}], {})", self.name, self.alias, self.price)
+    }
+}
+
+impl From<SimpleGameThreshold> for SimpleAliasedGameThreshold {
+    fn from(value: SimpleGameThreshold) -> Self {
+        Self {
+            name: value.name,
+            alias: String::new(),
+            price: value.price,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
 pub struct GameThreshold {
     pub title: String,
     pub alias: String,
@@ -45,6 +68,12 @@ pub struct SettingsDataV0 {
     pub alias_enabled: u32,
     pub allow_alias_reuse_after_creation: u32,
     pub selected_stores: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct ThresholdDataV0 {
+    pub alias_map: HashMap<String, Vec<String>>,
+    pub thresholds: Vec<GameThreshold>,
 }
 
 // Version 1

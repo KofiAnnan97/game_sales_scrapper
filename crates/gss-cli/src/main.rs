@@ -15,7 +15,8 @@ use constants::operations::settings::ALLOW_ALIAS_REUSE_AFTER_CREATION;
 use files::csv;
 use gss_cli::{
     check_prices, gog_insert_sequence, microsoft_store_insert_sequence, print_test_flag,
-    print_title, steam_insert_sequence, storefront_check,
+    print_title, remove_fuzzy, steam_insert_sequence, storefront_check, update_price_fuzzy,
+    update_threshold_alias_fuzzy,
 };
 use notifications::email;
 use operations::{inputs, settings, thresholds};
@@ -798,19 +799,19 @@ async fn main() {
                 print_test_flag();
                 let title = price_args.get_one::<String>("title").unwrap().clone();
                 let price = *price_args.get_one::<f64>("price").unwrap();
-                match thresholds::update_price_fuzzy(&title, price) {
+                match update_price_fuzzy(&title, price) {
                     Ok(_) => println!(
                         "Successfully updated game '{}' with price {}.",
                         title, price
                     ),
-                    Err(e) => eprintln!("Could not update game: {}.", e),
+                    Err(e) => eprintln!("{}.", e),
                 };
             }
             Some(("alias", alias_args)) => {
                 print_test_flag();
                 let title = alias_args.get_one::<String>("title").unwrap().clone();
                 let alias = alias_args.get_one::<String>("alias").unwrap().clone();
-                match thresholds::update_threshold_alias_fuzzy(title, &alias) {
+                match update_threshold_alias_fuzzy(title, &alias) {
                     Ok(_) => println!(
                         "Successfully updated alias to {} for the game threshold(s)",
                         alias
@@ -823,9 +824,9 @@ async fn main() {
         Some(("remove", remove_args)) => {
             print_test_flag();
             let title = remove_args.get_one::<String>("title").unwrap().clone();
-            match thresholds::remove_fuzzy(&title) {
+            match remove_fuzzy(&title) {
                 Ok(_) => println!("Successfully removed game '{}'.", title),
-                Err(e) => eprintln!("Could not remove game: {}.", e),
+                Err(e) => eprintln!("{}", e),
             };
         }
         _ => {
